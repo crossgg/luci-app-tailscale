@@ -1,0 +1,152 @@
+<%#
+ Tailscale logs -- Lua LuCI (OpenWrt 21.02)
+-%>
+<%+header%>
+
+<style type="text/css">
+	body { --ts-ok: #2e7d32; --ts-err: #c62828; --ts-dim: #888888; }
+	body[data-theme=dark] { --ts-ok: #81c784; --ts-err: #ef9a9a; --ts-dim: #b0b0b0; }
+	.ts-log { white-space:pre-wrap; word-break:break-all; background: var(--inputbgColor, #111); color: var(--inputtextColor, #e0e0e0); border:1px solid var(--borderColor, #333); padding:8px; font-family:monospace; font-size:12px; max-height:520px; overflow:auto; }
+	.ts-msg { margin:8px 0; }
+	.ts-msg.err { color: var(--ts-err, #c62828); }
+	.ts-hint { color: var(--ts-dim, #888); }
+	.ts-buttons button { margin-right:4px; }
+</style>
+
+<h2 name="content">Tailscale &mdash; <%:Logs%></h2>
+<p class="cbi-map-descr"><%:Recent syslog lines containing “tailscale” (last 200 lines).%></p>
+
+<fieldset class="cbi-section">
+	<legend><%:Log output%></legend>
+	<p class="ts-buttons">
+		<button class="cbi-button cbi-button-apply" id="btn-refresh"><%:Refresh%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-pause"><%:Pause refresh%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-clear"><%:Clear display%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-showall" style="display:none"><%:Show all%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-copy"><%:Copy%></button>
+		<span class="ts-hint" id="ts-hint"></span>
+	</p>
+	<div class="ts-msg" id="ts-msg"></div>
+	<pre class="ts-log" id="ts-log"><%:Loading…%></pre>
+</fieldset>
+
+<script type="text/javascript">
+//<![CDATA[
+(function() {
+	var API = '<%=url("admin", "vpn", "tailscale", "api")%>';
+	var KEY_CUTOFF = 'tslog-clear-cutoff';
+
+	function $(id) { return document.getElementById(id); }
+
+	var paused = false;
+	var current = [];
+	var lastOk = 0;
+	var cutoff = 0;
+	try { cutoff = parseInt(window.localStorage.getItem(KEY_CUTOFF) || '0', 10) || 0; } catch (e) {}
+
+	var MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 };
+
+	/* logread prints "Mon Dec 28 14:22:00 2026 daemon.notice ..." */
+	function lineTime(line) {
+		var m = /^([A-Z][a-z]{2})\s+([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})/.exec(line);
+		if (m && (m[2] in MONTHS))
+			return new Date(+m[7], MONTHS[m[2]], +m[3], +m[4], +m[5], +m[6]).getTime();
+		var t = Date.parse(line.slice(0, 30));
+		return isNaN(t) ? null : t;
+	}
+
+	function hint() {
+		if (paused) $('ts-hint').textContent = '<%:Auto refresh paused%>';
+		else if (lastOk) $('ts-hint').textContent = new Date(lastOk).toLocaleTimeString();
+	}
+
+	function render() {
+		var shown = [];
+		for (var i = 0; i < current.length; i++) {
+			if (!cutoff) { shown.push(current[i]); continue; }
+			var t = lineTime(current[i]);
+			/* lines without a parsable timestamp are never hidden */
+			if (t === null || t > cutoff) shown.push(current[i]);
+		}
+
+		$('btn-showall').style.display = cutoff ? '' : 'none';
+
+		if (!current.length) {
+			$('ts-log').textContent = '<%:No tailscale-related log entries found.%>';
+		} else if (!shown.length) {
+			$('ts-log').textContent = '<%:No new log entries since the clear.%>';
+		} else {
+			$('ts-log').textContent = shown.join('\n');
+		}
+	}
+
+	function load() {
+		var xhr = new XMLHttpRequest();
+		xhr.open('GET', API + '?action=logs', true);
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) return;
+			var r;
+			try { r = JSON.parse(xhr.responseText); }
+			catch (e) { r = { ok: false, error: xhr.responseText || ('HTTP ' + xhr.status) }; }
+			if (r && r.ok) {
+				current = r.logs || [];
+				$('ts-msg').textContent = '';
+				$('ts-msg').className = 'ts-msg';
+				lastOk = Date.now();
+				render();
+				hint();
+			} else {
+				$('ts-msg').textContent = (r && r.error) || '<%:Error loading logs%>';
+				$('ts-msg').className = 'ts-msg err';
+			}
+		};
+		xhr.send(null);
+	}
+
+	$('btn-refresh').onclick = load;
+	$('btn-pause').onclick = function() {
+		paused = !paused;
+		this.textContent = paused ? '<%:Resume refresh%>' : '<%:Pause refresh%>';
+		hint();
+		if (!paused) load();
+	};
+	$('btn-clear').onclick = function() {
+		cutoff = Date.now();
+		try { window.localStorage.setItem(KEY_CUTOFF, String(cutoff)); } catch (e) {}
+		render();
+		$('ts-msg').textContent = '<%:Display cleared. Old entries stay in the system log.%>';
+		$('ts-msg').className = 'ts-msg';
+	};
+	$('btn-showall').onclick = function() {
+		cutoff = 0;
+		try { window.localStorage.removeItem(KEY_CUTOFF); } catch (e) {}
+		render();
+	};
+	$('btn-copy').onclick = function() {
+		var text = $('ts-log').textContent;
+		function fallback() {
+			var ta = document.createElement('textarea');
+			ta.value = text;
+			ta.style.position = 'fixed';
+			ta.style.opacity = '0';
+			document.body.appendChild(ta);
+			ta.select();
+			try { document.execCommand('copy'); } catch (e) {}
+			document.body.removeChild(ta);
+		}
+		if (navigator.clipboard && window.isSecureContext)
+			navigator.clipboard.writeText(text).then(function() {}, fallback);
+		else
+			fallback();
+		$('ts-msg').textContent = '<%:Copied.%>';
+		$('ts-msg').className = 'ts-msg';
+	};
+
+	load();
+	hint();
+	setInterval(function() { if (!paused) load(); }, 10000);
+})();
+//]]>
+</script>
+
+<%+footer%>

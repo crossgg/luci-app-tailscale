@@ -1,0 +1,10 @@
+# firmware analysis scratch
+rootfs/
+*.bin
+*.bin.squashfs
+*.squashfs
+
+# local build output
+dist/
+__pycache__/
+*.pyc

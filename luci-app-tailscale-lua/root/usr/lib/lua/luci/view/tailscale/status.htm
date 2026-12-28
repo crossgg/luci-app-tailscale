@@ -1,0 +1,437 @@
+<%#
+ Tailscale status page -- Lua LuCI (OpenWrt 21.02)
+-%>
+<%+header%>
+
+<style type="text/css">
+	body { --ts-ok: #2e7d32; --ts-err: #c62828; --ts-dim: #888888; }
+	body[data-theme=dark] { --ts-ok: #81c784; --ts-err: #ef9a9a; --ts-dim: #b0b0b0; }
+	.ts-badge { display:inline-block; padding:2px 9px; border-radius:3px; color:#fff; font-weight:bold; font-size:90%; }
+	.ts-badge.ok   { background:#4caf50; }
+	.ts-badge.warn { background:#ff9800; }
+	.ts-badge.err  { background:#f44336; }
+	.ts-badge.idle { background:#9e9e9e; }
+	.ts-muted { color: var(--ts-dim, #888); }
+	.ts-kv td { padding:3px 8px; vertical-align:top; }
+	.ts-kv th { padding:3px 8px; text-align:left; color:#555; white-space:nowrap; }
+	.ts-url { word-break:break-all; }
+	.ts-msg { margin:8px 0; }
+	.ts-msg.ok { color: var(--ts-ok, #2e7d32); }
+	.ts-msg.err { color: var(--ts-err, #c62828); }
+	.ts-actions button { margin:2px 4px 2px 0; }
+	.ts-out { white-space:pre-wrap; background: var(--inputbgColor, #f7f7f7); color: var(--inputtextColor, inherit); border:1px solid var(--borderColor, #ddd); padding:6px; font-family:monospace; font-size:12px; max-height:260px; overflow:auto; margin-top:6px; }
+</style>
+
+<h2 name="content">Tailscale &mdash; <%:Status%></h2>
+<p class="cbi-map-descr"><%:Status of the local Tailscale daemon and its peers.%></p>
+
+<fieldset class="cbi-section">
+	<legend><%:Service%></legend>
+	<p id="ts-state"><em><%:Loading…%></em></p>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Version%></label>
+		<div class="cbi-value-field" id="ts-version">&hellip;</div>
+	</div>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Hostname%></label>
+		<div class="cbi-value-field" id="ts-hostname">&hellip;</div>
+	</div>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Tailnet%></label>
+		<div class="cbi-value-field" id="ts-domain">&hellip;</div>
+	</div>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Tailscale IP%></label>
+		<div class="cbi-value-field" id="ts-ip">&hellip;</div>
+	</div>
+	<div class="cbi-value" id="ts-health-row" style="display:none">
+		<label class="cbi-value-title"><%:Health%></label>
+		<div class="cbi-value-field"><ul id="ts-health" style="margin:0; padding-left:1.2em"></ul></div>
+	</div>
+
+	<div class="ts-actions">
+		<button class="cbi-button cbi-button-apply" id="btn-start"><%:Start%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-stop"><%:Stop%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-restart"><%:Restart%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-enable"><%:Enable auto-start%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-disable"><%:Disable auto-start%></button>
+		<button class="cbi-button cbi-button-apply" id="btn-up"><%:Connect%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-down"><%:Disconnect%></button>
+		<button class="cbi-button cbi-button-reset" id="btn-logout"><%:Log out%></button>
+	</div>
+	<div class="ts-msg" id="ts-msg"></div>
+</fieldset>
+
+<fieldset class="cbi-section" id="ts-login-area" style="display:none">
+	<legend><%:Log in%></legend>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Login server%></label>
+		<div class="cbi-value-field">
+			<input type="text" class="cbi-input-text" id="ts-login-server" placeholder="https://controlplane.tailscale.com" />
+		</div>
+	</div>
+	<div class="cbi-value">
+		<label class="cbi-value-title"><%:Auth key%></label>
+		<div class="cbi-value-field">
+			<input type="password" class="cbi-input-text" id="ts-auth-key" autocomplete="off" />
+		</div>
+	</div>
+	<div class="cbi-value">
+		<div class="cbi-value-field">
+			<button class="cbi-button cbi-button-apply" id="btn-login"><%:Generate login URL%></button>
+			<span id="ts-login-status" class="ts-muted"></span>
+		</div>
+	</div>
+	<div class="cbi-value" id="ts-auth-url-row" style="display:none">
+		<label class="cbi-value-title"><%:Login URL%></label>
+		<div class="cbi-value-field ts-url"><a href="#" id="ts-auth-url" target="_blank" rel="noopener noreferrer"></a></div>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section" id="ts-mgmt">
+	<legend><%:Tailscale package%></legend>
+	<div id="ts-mgmt-notinstalled" style="display:none">
+		<p><%:Tailscale (GuNanOvO build) is not installed.%></p>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:Feed URL%></label>
+			<div class="cbi-value-field">
+				<input type="text" class="cbi-input-text" id="ts-feed-base" style="width:420px;max-width:100%" value="https://gunanovo.github.io/openwrt-tailscale" />
+				<div class="ts-hint"><%:opkg feed base URL of the GuNanOvO build.%></div>
+			</div>
+		</div>
+		<button class="cbi-button cbi-button-apply" id="btn-install"><%:Install Tailscale%></button>
+	</div>
+	<div id="ts-mgmt-installed" style="display:none">
+		<button class="cbi-button cbi-button-apply" id="btn-update"><%:Update Tailscale%></button>
+		<label style="display:block;margin:8px 0"><%:Uninstall options%></label>
+		<label style="display:block;margin:4px 0"><input type="checkbox" id="ts-uninstall-purge" /> <%:Also delete /etc/tailscale, /var/lib/tailscale and /etc/config/tailscale%></label>
+		<label style="display:block;margin:4px 0"><input type="checkbox" id="ts-uninstall-fw" checked="checked" /> <%:Also remove the firewall changes made by this app%></label>
+		<button class="cbi-button cbi-button-reset" id="btn-uninstall"><%:Uninstall Tailscale%></button>
+	</div>
+	<div class="ts-msg" id="ts-install-msg"></div>
+	<pre class="ts-out" id="ts-install-log" style="display:none"></pre>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:Peers%></legend>
+	<div class="table-wrapper">
+		<table class="table cbi-section-table" id="ts-peers">
+			<thead>
+				<tr>
+					<th><%:Name%></th>
+					<th><%:IP address%></th>
+					<th><%:OS%></th>
+					<th><%:State%></th>
+					<th><%:Connection%></th>
+					<th><%:Last seen%></th>
+					<th><%:Traffic%></th>
+					<th><%:Role%></th>
+				</tr>
+			</thead>
+			<tbody id="ts-peers-body">
+				<tr><td colspan="8" class="ts-muted"><%:Loading…%></td></tr>
+			</tbody>
+		</table>
+	</div>
+</fieldset>
+
+<script type="text/javascript">
+//<![CDATA[
+(function() {
+	var API   = '<%=url("admin", "vpn", "tailscale", "api")%>';
+	var TOKEN = '<%=token%>';
+
+	function $(id) { return document.getElementById(id); }
+
+	function enc(o) {
+		var a = [];
+		for (var k in o) {
+			if (Object.prototype.hasOwnProperty.call(o, k))
+				a.push(encodeURIComponent(k) + '=' + encodeURIComponent(o[k]));
+		}
+		return a.join('&');
+	}
+
+	function api(action, data, cb) {
+		var xhr = new XMLHttpRequest();
+		var url = API + '?action=' + encodeURIComponent(action);
+		if (data) {
+			data.token = TOKEN;
+			xhr.open('POST', url, true);
+			xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+		} else {
+			xhr.open('GET', url, true);
+		}
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) return;
+			var r;
+			try { r = JSON.parse(xhr.responseText); }
+			catch (e) { r = { ok: false, error: xhr.responseText || ('HTTP ' + xhr.status) }; }
+			cb(r, xhr.status);
+		};
+		xhr.send(data ? enc(data) : null);
+	}
+
+	function text(id, v) { $(id).textContent = (v === undefined || v === null || v === '') ? '—' : String(v); }
+
+	function msg(s, cls) {
+		var m = $('ts-msg');
+		m.textContent = s || '';
+		m.className = 'ts-msg ' + (cls || '');
+	}
+
+	var STATE = {
+		not_installed: ['idle', '<%:Not installed%>'],
+		stopped:       ['idle', '<%:Stopped%>'],
+		running:       ['ok',   '<%:Running%>'],
+		needs_login:   ['warn', '<%:Needs login%>'],
+		error:         ['err',  '<%:Unable to read status%>']
+	};
+
+	function fmtBytes(n) {
+		n = Number(n) || 0;
+		var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+		while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+		return (i === 0 ? n : n.toFixed(1)) + ' ' + u[i];
+	}
+
+	function fmtSeen(s) {
+		if (!s || s === '0001-01-01T00:00:00Z') return '—';
+		var d = new Date(s);
+		if (isNaN(d.getTime())) return s;
+		return d.toLocaleString();
+	}
+
+	function render(st) {
+		var badge = STATE[st.state] || ['idle', st.state || '?'];
+		var el = $('ts-state');
+		el.innerHTML = '';
+		var sp = document.createElement('span');
+		sp.className = 'ts-badge ' + badge[0];
+		sp.textContent = badge[1];
+		el.appendChild(sp);
+
+		text('ts-version', st.version);
+		text('ts-hostname', st.hostname);
+		text('ts-domain', st.domain);
+
+		var ip = [];
+		if (st.ipv4) ip.push(st.ipv4);
+		if (st.ipv6) ip.push(st.ipv6);
+		text('ts-ip', ip.join(' / '));
+
+		var health = st.health;
+		if (health && !Array.isArray(health)) {
+			var hh = [];
+			for (var k in health) if (Object.prototype.hasOwnProperty.call(health, k)) hh.push(health[k]);
+			health = hh;
+		}
+		if (health && health.length) {
+			$('ts-health-row').style.display = '';
+			var ul = $('ts-health');
+			ul.innerHTML = '';
+			for (var i = 0; i < health.length; i++) {
+				var li = document.createElement('li');
+				li.textContent = health[i];
+				ul.appendChild(li);
+			}
+		} else {
+			$('ts-health-row').style.display = 'none';
+		}
+
+		$('btn-start').style.display   = (st.running ? 'none' : '');
+		$('btn-stop').style.display    = (st.running ? '' : 'none');
+		$('btn-restart').style.display = (st.running ? '' : 'none');
+		$('btn-enable').style.display  = st.enabled ? 'none' : '';
+		$('btn-disable').style.display = st.enabled ? '' : 'none';
+		$('btn-logout').style.display  = (st.state === 'running') ? '' : 'none';
+		$('btn-down').style.display    = (st.state === 'running') ? '' : 'none';
+		$('btn-up').style.display      = (st.running && st.state === 'stopped') ? '' : 'none';
+		$('ts-login-area').style.display = (st.state === 'needs_login') ? '' : 'none';
+
+		$('ts-mgmt-installed').style.display = st.installed ? '' : 'none';
+		$('ts-mgmt-notinstalled').style.display = st.installed ? 'none' : '';
+
+		if (st.auth_url) {
+			$('ts-auth-url-row').style.display = '';
+			var a = $('ts-auth-url');
+			a.href = st.auth_url;
+			a.textContent = st.auth_url;
+		} else {
+			$('ts-auth-url-row').style.display = 'none';
+		}
+
+		var peers = st.peers;
+		if (peers && !Array.isArray(peers)) {
+			var pp = [];
+			for (var k2 in peers) if (Object.prototype.hasOwnProperty.call(peers, k2)) pp.push(peers[k2]);
+			peers = pp;
+		}
+		if (!peers) peers = [];
+
+		var tbody = $('ts-peers-body');
+		tbody.innerHTML = '';
+		if (!peers.length) {
+			var tr0 = document.createElement('tr');
+			var td0 = document.createElement('td');
+			td0.colSpan = 8;
+			td0.className = 'ts-muted';
+			td0.textContent = '<%:No peers.%>';
+			tr0.appendChild(td0);
+			tbody.appendChild(tr0);
+		} else {
+			for (var j = 0; j < peers.length; j++) {
+				var p = peers[j];
+				var tr = document.createElement('tr');
+				var cell = function(v, style) {
+					var td = document.createElement('td');
+					td.textContent = (v === undefined || v === null || v === '') ? '—' : String(v);
+					if (style) td.style.cssText = style;
+					tr.appendChild(td);
+				};
+				cell(p.hostname, 'font-weight:bold');
+				cell(p.ip);
+				cell(p.os);
+				cell(p.online ? '<%:online%>' : '<%:offline%>', p.online ? 'color:var(--ts-ok,#2e7d32)' : 'color:var(--ts-dim,#9e9e9e)');
+				cell((p.conn || '—') + (p.direct ? ' (<%:direct%>)' : ' (<%:relay%>)'));
+				cell(fmtSeen(p.last_seen));
+				cell('↑ ' + fmtBytes(p.tx) + ' / ↓ ' + fmtBytes(p.rx));
+				cell(p.exit_node_option ? (p.exit_node ? '<%:Exit node (in use)%>' : '<%:Exit node (available)%>') : (p.exit_node ? '<%:Exit node%>' : ''));
+				tbody.appendChild(tr);
+			}
+		}
+	}
+
+	var polling = null;
+
+	function load() {
+		api('status', null, function(st) {
+			if (!st || st.ok === false) {
+				msg((st && st.error) || '<%:Error reading status%>', 'err');
+				return;
+			}
+			render(st);
+		});
+	}
+
+	function action(action, data, okText) {
+		api(action, data || {}, function(r) {
+			if (r && r.ok) {
+				if (okText) msg(okText, 'ok');
+				load();
+			} else {
+				msg((r && (r.error || r.output)) || '<%:Operation failed%>', 'err');
+			}
+		});
+	}
+
+	$('btn-start').onclick   = function() { action('service', { op: 'start' }, '<%:Service started%>'); };
+	$('btn-stop').onclick    = function() { action('service', { op: 'stop' }, '<%:Service stopped%>'); };
+	$('btn-restart').onclick = function() { action('service', { op: 'restart' }, '<%:Service restarted%>'); };
+	$('btn-enable').onclick  = function() { action('service', { op: 'enable' }, '<%:Auto-start enabled%>'); };
+	$('btn-disable').onclick = function() { action('service', { op: 'disable' }, '<%:Auto-start disabled%>'); };
+	$('btn-logout').onclick  = function() { action('logout', null, '<%:Logged out%>'); };
+	$('btn-down').onclick    = function() { action('conn', { op: 'down' }, '<%:Disconnected%>'); };
+	$('btn-up').onclick      = function() { action('conn', { op: 'up' }, '<%:Connected%>'); };
+
+	$('btn-login').onclick = function() {
+		var data = {
+			login_server: $('ts-login-server').value || '',
+			auth_key: $('ts-auth-key').value || ''
+		};
+		api('login', data, function(r) {
+			if (r && r.ok) {
+				$('ts-login-status').textContent = '<%:Waiting for the login URL…%>';
+				startPoll();
+			} else {
+				msg((r && (r.error || r.output)) || '<%:Operation failed%>', 'err');
+			}
+		});
+	};
+
+	function startPoll() {
+		if (polling) return;
+		var tries = 0;
+		polling = setInterval(function() {
+			tries++;
+			api('status', null, function(st) {
+				if (st && st.auth_url) {
+					$('ts-login-status').textContent = '<%:Open the URL below to authenticate.%>';
+					render(st);
+					clearInterval(polling);
+					polling = null;
+				} else if (st && st.state === 'running') {
+					$('ts-login-status').textContent = '<%:Logged in.%>';
+					render(st);
+					clearInterval(polling);
+					polling = null;
+				} else if (tries > 45) {
+					$('ts-login-status').textContent = '<%:Timed out waiting for the login URL. Check the Logs page.%>';
+					clearInterval(polling);
+					polling = null;
+				}
+			});
+		}, 2000);
+	}
+
+	/* -------- package management (install / update / uninstall) -------- */
+
+	var ipoll = null;
+
+	function pkgMsg(s, cls) {
+		var m = $('ts-install-msg');
+		m.textContent = s || '';
+		m.className = 'ts-msg ' + (cls || '');
+	}
+
+	function pkgPoll() {
+		api('install_status', null, function(r) {
+			if (!r || r.ok === false) return;
+			var pre = $('ts-install-log');
+			if (r.log) {
+				pre.style.display = '';
+				pre.textContent = r.log;
+			}
+			if (!r.running && r.rc !== undefined && r.rc !== null) {
+				if (ipoll) { clearInterval(ipoll); ipoll = null; }
+				if (r.rc === 0) pkgMsg('<%:Finished.%>', 'ok');
+				else pkgMsg('<%:Package operation failed%> (' + r.rc + ')', 'err');
+				load();
+			}
+		});
+	}
+
+	function pkgStart(action, data) {
+		api(action, data || {}, function(r) {
+			if (r && r.ok) {
+				pkgMsg('');
+				$('ts-install-log').style.display = '';
+				$('ts-install-log').textContent = '';
+				if (!ipoll) ipoll = setInterval(pkgPoll, 1500);
+			} else {
+				pkgMsg((r && (r.error || r.output)) || '<%:Operation failed%>', 'err');
+			}
+		});
+	}
+
+	$('btn-install').onclick = function() {
+		pkgStart('install', { feed: $('ts-feed-base').value || '' });
+	};
+	$('btn-update').onclick = function() {
+		pkgStart('update', {});
+	};
+	$('btn-uninstall').onclick = function() {
+		if (!confirm('<%:Uninstall Tailscale?%>')) return;
+		pkgStart('uninstall', {
+			purge: $('ts-uninstall-purge').checked ? '1' : '0',
+			fwreset: $('ts-uninstall-fw').checked ? '1' : '0'
+		});
+	};
+
+	load();
+	setInterval(load, 8000);
+})();
+//]]>
+</script>
+
+<%+footer%>

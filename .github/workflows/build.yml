@@ -1,0 +1,94 @@
+name: build
+
+on:
+  push:
+    paths:
+      - 'luci-app-tailscale-lua/**'
+      - 'tools/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Fast path: the package is pure Lua/text, so building is just tar + control +
+  # po2lmo.py.  This job needs no SDK and finishes in seconds.
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Regenerate translation catalog and verify it is committed
+        run: |
+          python tools/mkpo.py
+          git diff --exit-code -- luci-app-tailscale-lua/po
+
+      - name: Build ipk files
+        run: |
+          python tools/build_ipk.py
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-tailscale-lua-ipk-python
+          path: dist/*.ipk
+          if-no-files-found: error
+
+  # Reference path: build through the real luci.mk in the 21.02.3 SDK.
+  # Validates the package Makefile and the canonical i18n package split.
+  sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 wget xz-utils file
+
+      - name: Download OpenWrt 21.02.3 SDK
+        run: |
+          wget -q https://downloads.openwrt.org/releases/21.02.3/targets/x86/64/openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64.tar.xz
+          tar -xf openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64.tar.xz
+          mv openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64 sdk
+
+      - name: Install luci feed and copy our package
+        run: |
+          cd sdk
+          grep -q 'luci' feeds.conf.default || echo 'src-git luci https://github.com/openwrt/luci.git;openwrt-21.02' >> feeds.conf.default
+          ./scripts/feeds update luci
+          ./scripts/feeds install -a -p luci
+          mkdir -p package/custom
+          cp -r ../luci-app-tailscale-lua package/custom/
+          echo 'CONFIG_PACKAGE_luci-app-tailscale-lua=m' >> .config
+          echo 'CONFIG_PACKAGE_luci-i18n-tailscale-lua-zh-cn=m' >> .config
+          make defconfig
+
+      - name: Compile
+        run: |
+          cd sdk
+          make package/custom/luci-app-tailscale-lua/compile V=s -j"$(nproc)"
+          make package/custom/luci-i18n-tailscale-lua-zh-cn/compile V=s -j"$(nproc)"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          find sdk/bin -type f -name 'luci-app-tailscale-lua_*.ipk' -exec cp -v {} artifacts/ \;
+          find sdk/bin -type f -name 'luci-i18n-tailscale-lua-zh-cn_*.ipk' -exec cp -v {} artifacts/ \;
+          ls -la artifacts
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-tailscale-lua-ipk-sdk
+          path: artifacts/*.ipk
+          if-no-files-found: error

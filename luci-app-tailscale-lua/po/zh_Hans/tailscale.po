@@ -1,0 +1,431 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-tailscale-lua\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Basic Settings"
+msgstr "基本设置"
+
+msgid "Node Preferences"
+msgstr "节点设置"
+
+msgid "Firewall"
+msgstr "防火墙"
+
+msgid "Logs"
+msgstr "日志"
+
+msgid "Tailscale"
+msgstr "Tailscale"
+
+msgid "Settings read by the tailscale init script. Node preferences live in tailscaled and are changed on the Node Preferences page."
+msgstr "这些设置由 tailscale 的 init 脚本读取；节点偏好保存在 tailscaled 中，请在「节点设置」页修改。"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Enable the Tailscale service at boot and start it now."
+msgstr "开机自启 Tailscale 服务并立即启动。"
+
+msgid "UDP port"
+msgstr "UDP 端口"
+
+msgid "Firewall mode"
+msgstr "防火墙模式"
+
+msgid "Passed to tailscaled as TS_DEBUG_FIREWALL_MODE. Use iptables with the 21.02 fw3 firewall."
+msgstr "作为 TS_DEBUG_FIREWALL_MODE 传给 tailscaled。21.02 的 fw3 防火墙请使用 iptables。"
+
+msgid "State file"
+msgstr "状态文件"
+
+msgid "Run as group"
+msgstr "以用户组运行"
+
+msgid "Optional group for tailscaled. It must exist in /etc/group, otherwise the init script refuses to start. Leave empty to run as root."
+msgstr "可选的 tailscaled 用户组，必须存在于 /etc/group，否则 init 脚本会拒绝启动。留空则以 root 运行。"
+
+msgid "Group not found in /etc/group"
+msgstr "在 /etc/group 中找不到该用户组"
+
+msgid "Log stdout"
+msgstr "记录标准输出"
+
+msgid "Log stderr"
+msgstr "记录错误输出"
+
+msgid "Create a dedicated firewall zone for tailscale0 (device tailscale0, input/output/forward ACCEPT, masq, mtu_fix) and the forwardings lan→tailscale, tailscale→lan, tailscale→wan. Other zones and interfaces are left untouched."
+msgstr "为 tailscale0 创建独立的防火墙分区（device tailscale0，input/output/forward 全部 ACCEPT，开启 masq 与 mtu_fix），并补齐 lan→tailscale、tailscale→lan、tailscale→wan 三条转发。其它分区与网络接口不受影响。"
+
+msgid "Current state"
+msgstr "当前状态"
+
+msgid "Loading…"
+msgstr "加载中…"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Configure firewall"
+msgstr "配置防火墙"
+
+msgid "Remove my firewall changes"
+msgstr "移除本插件添加的防火墙配置"
+
+msgid "zone tailscale"
+msgstr "分区 tailscale"
+
+msgid "present"
+msgstr "存在"
+
+msgid "not present"
+msgstr "不存在"
+
+msgid "attached"
+msgstr "已加入"
+
+msgid "not attached"
+msgstr "未加入"
+
+msgid "forwarding"
+msgstr "转发规则"
+
+msgid "none"
+msgstr "无"
+
+msgid "Operation failed"
+msgstr "操作失败"
+
+msgid "Firewall updated."
+msgstr "防火墙已更新。"
+
+msgid "Firewall changes removed."
+msgstr "已移除本插件添加的防火墙配置。"
+
+msgid "Recent syslog lines containing “tailscale” (last 200 lines)."
+msgstr "最近包含“tailscale”的系统日志（最多 200 行）。"
+
+msgid "Log output"
+msgstr "日志输出"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Pause refresh"
+msgstr "暂停刷新"
+
+msgid "Clear display"
+msgstr "清屏"
+
+msgid "Show all"
+msgstr "显示全部"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Auto refresh paused"
+msgstr "已暂停自动刷新"
+
+msgid "No tailscale-related log entries found."
+msgstr "未找到 tailscale 相关日志。"
+
+msgid "No new log entries since the clear."
+msgstr "清屏后没有新的日志。"
+
+msgid "Error loading logs"
+msgstr "加载日志失败"
+
+msgid "Resume refresh"
+msgstr "继续刷新"
+
+msgid "Display cleared. Old entries stay in the system log."
+msgstr "已清屏；旧日志仍保留在系统日志中。"
+
+msgid "Copied."
+msgstr "已复制。"
+
+msgid "Node preferences are applied immediately with the tailscale CLI. Daemon settings are on the Basic Settings page."
+msgstr "节点偏好通过 tailscale 命令立即生效；守护进程设置请到「基本设置」页。"
+
+msgid "Node preferences"
+msgstr "节点偏好"
+
+msgid "Accept routes"
+msgstr "接受子网路由"
+
+msgid "Accept subnet routes advertised by other nodes."
+msgstr "接受其他节点通告的子网路由。"
+
+msgid "Accept DNS"
+msgstr "接受 DNS"
+
+msgid "Use the DNS configuration sent by the tailnet (MagicDNS)."
+msgstr "使用 tailnet 下发的 DNS 配置（MagicDNS）。"
+
+msgid "Advertise as exit node"
+msgstr "通告为出口节点"
+
+msgid "Offer this device as an exit node; approve it in the Tailscale admin console."
+msgstr "将本机作为出口节点；需在 Tailscale 管理后台批准。"
+
+msgid "Advertise routes"
+msgstr "通告子网路由"
+
+msgid "Comma separated CIDRs. Tick the detected subnets above or type your own."
+msgstr "用逗号分隔的 CIDR。可勾选上方检测到的子网，也可自行填写。"
+
+msgid "Exit node"
+msgstr "出口节点"
+
+msgid "Route internet traffic through an exit node advertised by a peer."
+msgstr "通过其他节点通告的出口节点访问互联网。"
+
+msgid "Exit node: allow LAN"
+msgstr "使用出口节点时允许访问 LAN"
+
+msgid "Allow access to the local LAN while an exit node is in use."
+msgstr "使用出口节点时仍可访问本地 LAN。"
+
+msgid "Shields up"
+msgstr "屏蔽入站连接（Shields Up）"
+
+msgid "Drop all incoming connections from the tailnet."
+msgstr "丢弃来自 tailnet 的所有入站连接。"
+
+msgid "Tailscale SSH"
+msgstr "Tailscale SSH"
+
+msgid "Run the Tailscale SSH server."
+msgstr "运行 Tailscale SSH 服务器。"
+
+msgid "Disable SNAT"
+msgstr "禁用 SNAT"
+
+msgid "Do not masquerade traffic to advertised subnet routes (NoSNAT)."
+msgstr "不对发往通告子网路由的流量做源地址伪装（NoSNAT）。"
+
+msgid "Hostname"
+msgstr "主机名"
+
+msgid "Leave empty to use the system hostname."
+msgstr "留空则使用系统主机名。"
+
+msgid "Save preferences"
+msgstr "保存偏好"
+
+msgid "No connected IPv4 subnets detected."
+msgstr "未检测到已连接的 IPv4 子网。"
+
+msgid "None"
+msgstr "无"
+
+msgid "offline"
+msgstr "离线"
+
+msgid "Error loading settings"
+msgstr "加载设置失败"
+
+msgid "Preferences saved."
+msgstr "偏好已保存。"
+
+msgid "Status of the local Tailscale daemon and its peers."
+msgstr "本机 Tailscale 守护进程及节点状态。"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Tailnet"
+msgstr "Tailnet 域名"
+
+msgid "Tailscale IP"
+msgstr "Tailscale IP"
+
+msgid "Health"
+msgstr "健康提示"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Enable auto-start"
+msgstr "启用开机自启"
+
+msgid "Disable auto-start"
+msgstr "禁用开机自启"
+
+msgid "Connect"
+msgstr "连接"
+
+msgid "Disconnect"
+msgstr "断开连接"
+
+msgid "Log out"
+msgstr "退出登录"
+
+msgid "Log in"
+msgstr "登录"
+
+msgid "Login server"
+msgstr "登录服务器"
+
+msgid "Auth key"
+msgstr "认证密钥"
+
+msgid "Generate login URL"
+msgstr "生成登录链接"
+
+msgid "Login URL"
+msgstr "登录链接"
+
+msgid "Tailscale package"
+msgstr "Tailscale 软件包"
+
+msgid "Tailscale (GuNanOvO build) is not installed."
+msgstr "未安装 Tailscale（GuNanOvO 版）。"
+
+msgid "Feed URL"
+msgstr "软件源地址"
+
+msgid "opkg feed base URL of the GuNanOvO build."
+msgstr "GuNanOvO 版 opkg 软件源的基础地址。"
+
+msgid "Install Tailscale"
+msgstr "一键安装 Tailscale"
+
+msgid "Update Tailscale"
+msgstr "更新 Tailscale"
+
+msgid "Uninstall options"
+msgstr "卸载选项"
+
+msgid "Also delete /etc/tailscale, /var/lib/tailscale and /etc/config/tailscale"
+msgstr "同时删除 /etc/tailscale、/var/lib/tailscale 和 /etc/config/tailscale"
+
+msgid "Also remove the firewall changes made by this app"
+msgstr "同时移除本插件添加的防火墙配置"
+
+msgid "Uninstall Tailscale"
+msgstr "卸载 Tailscale"
+
+msgid "Peers"
+msgstr "节点列表"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "IP address"
+msgstr "IP 地址"
+
+msgid "OS"
+msgstr "系统"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Connection"
+msgstr "连接方式"
+
+msgid "Last seen"
+msgstr "最后在线"
+
+msgid "Traffic"
+msgstr "流量"
+
+msgid "Role"
+msgstr "角色"
+
+msgid "Not installed"
+msgstr "未安装 Tailscale"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Needs login"
+msgstr "需要登录"
+
+msgid "Unable to read status"
+msgstr "无法读取状态"
+
+msgid "No peers."
+msgstr "暂无节点。"
+
+msgid "online"
+msgstr "在线"
+
+msgid "direct"
+msgstr "直连"
+
+msgid "relay"
+msgstr "中继"
+
+msgid "Exit node (in use)"
+msgstr "出口节点（正在使用）"
+
+msgid "Exit node (available)"
+msgstr "出口节点（可选用）"
+
+msgid "Error reading status"
+msgstr "读取状态失败"
+
+msgid "Service started"
+msgstr "服务已启动"
+
+msgid "Service stopped"
+msgstr "服务已停止"
+
+msgid "Service restarted"
+msgstr "服务已重启"
+
+msgid "Auto-start enabled"
+msgstr "已启用开机自启"
+
+msgid "Auto-start disabled"
+msgstr "已禁用开机自启"
+
+msgid "Logged out"
+msgstr "已退出登录"
+
+msgid "Disconnected"
+msgstr "已断开"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Waiting for the login URL…"
+msgstr "正在等待登录链接…"
+
+msgid "Open the URL below to authenticate."
+msgstr "打开下面的链接完成授权。"
+
+msgid "Logged in."
+msgstr "已登录。"
+
+msgid "Timed out waiting for the login URL. Check the Logs page."
+msgstr "等待登录链接超时，请查看日志页。"
+
+msgid "Finished."
+msgstr "完成。"
+
+msgid "Package operation failed"
+msgstr "软件包操作失败"
+
+msgid "Uninstall Tailscale?"
+msgstr "确认卸载 Tailscale？"

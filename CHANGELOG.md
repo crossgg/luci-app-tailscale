@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.0.0-8
+
+- 新增根目录 `install.sh` 一键安装/卸载脚本：通过 GitHub API 取最新 Release 资产，
+  支持 `SHA256SUMS` 校验、`--with-tailscale`、`--no-i18n`、`--version`、`--url`、
+  `--local`、`--uninstall` 与 `--uninstall-tailscale`（单独开关）
+- `tools/build_ipk.py` 输出 `dist/SHA256SUMS`
+- 新增 `docs/node-preferences.md`：节点设置逐项含义、开启/关闭时机、典型场景与验证方法
+- `Makefile` 与 ipk control 的 Maintainer/URL 改为 crossgg
+
+## 1.0.0-7
+
+- 日志页增加按钮：暂停/继续自动刷新、清屏（只显示清屏之后的日志，时间存 localStorage）、
+  显示全部、复制；清屏只影响页面显示，不动系统日志缓冲区
+
+## 1.0.0-6
+
+- 暗色模式适配：路由候选框、提示文字、成功/错误提示、`<pre>` 输出等改用主题 CSS 变量
+  （`--borderColor`、`--inputbgColor`、`--inputtextColor`）与 `--ts-ok` / `--ts-err` /
+  `--ts-dim`（`body[data-theme=dark]` 下自动换亮色）；路由候选框背景改为透明
+- 子网路由候选过滤 `/32` 主机路由，只显示可通告的带掩码网段
+
+## 1.0.0-5
+
+- 修复 `prefs.htm` 被写成 CRLF 导致 LuCI 模板解析失败（unfinished string）
+- `tools/syntaxcheck.py` 增加检查：发布文件中出现回车符直接报错
+- `Makefile` 统一为 LF 行尾
+
+## 1.0.0-4
+
+- 防火墙改回方案 A：独立的 `tailscale` zone（`device tailscale0`、ACCEPT、masq、
+  mtu_fix）+ `lan→tailscale`、`tailscale→lan`、`tailscale→wan`
+- 主包加入与 `luci.mk` 默认相同的 `postinst`：安装时清 `/tmp/luci-indexcache`、
+  `/tmp/luci-modulecache/` 并 HUP rpcd（修复升级后旧模板报错）
+- GitHub Actions 增加 `python` 构建 job（不下载 SDK），保留 `sdk` job 做 `luci.mk` 验证
+
+## 1.0.0-3
+
+- 基本设置改为 zerotier 风格的 CBI `Map`（`enabled` / `port` / `fw_mode` / `state_file` /
+  `group` / `log_stdout` / `log_stderr`），`fw_mode` 默认 `iptables`
+- 节点设置拆成独立的 `prefs.htm`
+- 防火墙改为挂固件 `vpn` zone（方案 B，1.0.0-4 已改回 A），新增 `fwstatus` 与还原功能
+- 一键安装/更新/卸载 GuNanOvO 版 Tailscale（opkg 源 + 公钥，`/usr/libexec/tailscale-install`）
+- 本地 `tools/po2lmo.py` 生成 `tailscale.zh-cn.lmo`，新增 i18n 包
+- 状态页增加“连接/断开”（`tailscale up` / `tailscale down`）
+- 修复防火墙按钮 `unknown action`：query 与 body 重复的 `action` 参数被解析成表
+
+## 1.0.0-2
+
+- `build_ipk.py` 改为使用构建当时的 mtime，避免索引缓存不失效
+
+## 1.0.0-1
+
+- 首个版本：Lua LuCI 界面（状态 / 设置 / 防火墙 / 日志）

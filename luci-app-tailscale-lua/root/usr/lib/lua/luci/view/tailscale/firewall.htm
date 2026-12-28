@@ -1,0 +1,126 @@
+<%#
+ Tailscale firewall helper -- Lua LuCI (OpenWrt 21.02 / fw3)
+-%>
+<%+header%>
+
+<style type="text/css">
+	body { --ts-ok: #2e7d32; --ts-err: #c62828; --ts-dim: #888888; }
+	body[data-theme=dark] { --ts-ok: #81c784; --ts-err: #ef9a9a; --ts-dim: #b0b0b0; }
+	.ts-msg { margin:8px 0; }
+	.ts-msg.ok { color: var(--ts-ok, #2e7d32); }
+	.ts-msg.err { color: var(--ts-err, #c62828); }
+	.ts-out { white-space:pre-wrap; background: var(--inputbgColor, #f7f7f7); color: var(--inputtextColor, inherit); border:1px solid var(--borderColor, #ddd); padding:6px; font-family:monospace; font-size:12px; max-height:260px; overflow:auto; }
+	#fw-state-list li.ok { color: var(--ts-ok, #2e7d32); }
+	#fw-state-list li.no { color: var(--ts-err, #c62828); }
+</style>
+
+<h2 name="content">Tailscale &mdash; <%:Firewall%></h2>
+<p class="cbi-map-descr"><%:Create a dedicated firewall zone for tailscale0 (device tailscale0, input/output/forward ACCEPT, masq, mtu_fix) and the forwardings lan→tailscale, tailscale→lan, tailscale→wan. Other zones and interfaces are left untouched.%></p>
+
+<fieldset class="cbi-section">
+	<legend><%:Current state%></legend>
+	<ul id="fw-state-list">
+		<li id="fw-s-zone"><%:Loading…%></li>
+		<li id="fw-s-dev"></li>
+		<li id="fw-s-fwd"></li>
+	</ul>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:Apply%></legend>
+	<button class="cbi-button cbi-button-apply" id="btn-fw"><%:Configure firewall%></button>
+	<button class="cbi-button cbi-button-reset" id="btn-fw-reset"><%:Remove my firewall changes%></button>
+	<div class="ts-msg" id="ts-msg"></div>
+	<pre class="ts-out" id="ts-out" style="display:none"></pre>
+</fieldset>
+
+<script type="text/javascript">
+//<![CDATA[
+(function() {
+	var API   = '<%=url("admin", "vpn", "tailscale", "api")%>';
+	var TOKEN = '<%=token%>';
+
+	function $(id) { return document.getElementById(id); }
+
+	function enc(o) {
+		var a = [];
+		for (var k in o) {
+			if (Object.prototype.hasOwnProperty.call(o, k))
+				a.push(encodeURIComponent(k) + '=' + encodeURIComponent(o[k]));
+		}
+		return a.join('&');
+	}
+
+	function msg(s, cls) {
+		var m = $('ts-msg');
+		m.textContent = s || '';
+		m.className = 'ts-msg ' + (cls || '');
+	}
+
+	function setLine(id, ok, text) {
+		var li = $(id);
+		li.textContent = text;
+		li.className = ok ? 'ok' : 'no';
+	}
+
+	function refresh() {
+		var xhr = new XMLHttpRequest();
+		xhr.open('GET', API + '?action=fwstatus', true);
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) return;
+			var r;
+			try { r = JSON.parse(xhr.responseText); } catch (e) { return; }
+			if (!r || !r.ok) return;
+
+			setLine('fw-s-zone', r.zone_exists,
+				'<%:zone tailscale%>: ' + (r.zone_exists
+					? '<%:present%>' + (r.section ? ' (' + r.section + ')' : '')
+					: '<%:not present%>'));
+			setLine('fw-s-dev', r.device,
+				'tailscale0: ' + (r.device ? '<%:attached%>' : '<%:not attached%>'));
+			var fwds = [];
+			if (r.lan_vpn) fwds.push('lan &rarr; vpn');
+			if (r.vpn_lan) fwds.push('vpn &rarr; lan');
+			if (r.vpn_wan) fwds.push('vpn &rarr; wan');
+			$('fw-s-fwd').className = (fwds.length === 3) ? 'ok' : 'no';
+			$('fw-s-fwd').innerHTML = '<%:forwarding%>: ' +
+				(fwds.length ? fwds.join(', ') : '<%:none%>');
+		};
+		xhr.send(null);
+	}
+
+	function post(action, okText) {
+		var xhr = new XMLHttpRequest();
+		xhr.open('POST', API + '?action=' + encodeURIComponent(action), true);
+		xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) return;
+			var r;
+			try { r = JSON.parse(xhr.responseText); } catch (e) { r = { ok: false, error: xhr.responseText }; }
+			if (r && r.ok) {
+				msg(okText, 'ok');
+			} else {
+				msg((r && (r.error || r.output)) || '<%:Operation failed%>', 'err');
+			}
+			if (r && (r.output || r.error)) {
+				$('ts-out').style.display = '';
+				$('ts-out').textContent = r.output || r.error;
+			}
+			refresh();
+		};
+		xhr.send('token=' + encodeURIComponent(TOKEN));
+	}
+
+	$('btn-fw').onclick = function() {
+		post('firewall', '<%:Firewall updated.%>');
+	};
+	$('btn-fw-reset').onclick = function() {
+		post('firewall_reset', '<%:Firewall changes removed.%>');
+	};
+
+	refresh();
+})();
+//]]>
+</script>
+
+<%+footer%>

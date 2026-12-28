@@ -1,0 +1,112 @@
+#!/bin/sh
+# Install / update / uninstall the GuNanOvO Tailscale build from the LuCI app.
+# usage: tailscale-install install|update|uninstall [purge]
+#
+# The same steps as the project documentation:
+#   key:  https://gunanovo.github.io/openwrt-tailscale/key-build.pub
+#   feed: https://gunanovo.github.io/openwrt-tailscale/<arch>
+# TAILSCALE_FEED overrides the base URL.
+
+BASE="${TAILSCALE_FEED:-https://gunanovo.github.io/openwrt-tailscale}"
+BASE="${BASE%/}"
+FEED_NAME="openwrt-tailscale"
+CUSTOMFEEDS="/etc/opkg/customfeeds.conf"
+INIT="/etc/init.d/tailscale"
+
+log() { echo "==> $*"; }
+
+arch() {
+	sed -n "s/^DISTRIB_ARCH='\(.*\)'/\1/p" /etc/openwrt_release 2>/dev/null | head -n 1
+}
+
+add_key() {
+	log "fetching feed key from $BASE/key-build.pub"
+	wget -q -O /tmp/key-build.pub "$BASE/key-build.pub" || {
+		log "failed to download the feed key"
+		return 1
+	}
+	/usr/sbin/opkg-key add /tmp/key-build.pub || {
+		log "opkg-key add failed"
+		return 1
+	}
+	return 0
+}
+
+add_feed() {
+	ARCH="$(arch)"
+	if [ -z "$ARCH" ]; then
+		ARCH="$(opkg print-architecture | awk 'NF==3 && $3 ~ /^[0-9]+$/ {a=$2} END {print a}')"
+	fi
+	if [ -z "$ARCH" ]; then
+		log "cannot determine the package architecture"
+		return 1
+	fi
+	if [ -f "$CUSTOMFEEDS" ] && grep -q "^src/gz $FEED_NAME " "$CUSTOMFEEDS"; then
+		log "feed already present in $CUSTOMFEEDS"
+		return 0
+	fi
+	log "adding feed: $BASE/$ARCH"
+	echo "src/gz $FEED_NAME $BASE/$ARCH" >> "$CUSTOMFEEDS"
+	return 0
+}
+
+case "$1" in
+install)
+	add_key || exit 1
+	add_feed || exit 1
+	log "opkg update"
+	opkg update
+	log "opkg install tailscale"
+	opkg install tailscale
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		log "opkg install failed (rc=$rc)"
+		exit $rc
+	fi
+	# The package ships fw_mode=nftables, the 21.02 firmware uses fw3/iptables.
+	uci -q get tailscale.settings >/dev/null 2>&1 && {
+		uci -q set tailscale.settings.fw_mode='iptables'
+		uci -q commit tailscale
+	}
+	[ -x "$INIT" ] && "$INIT" enable
+	[ -x "$INIT" ] && "$INIT" start
+	log "tailscale installed"
+	;;
+update)
+	add_key || exit 1
+	add_feed || exit 1
+	log "opkg update"
+	opkg update
+	log "opkg upgrade tailscale"
+	opkg upgrade tailscale
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		log "opkg upgrade failed (rc=$rc)"
+		exit $rc
+	fi
+	[ -x "$INIT" ] && "$INIT" enable
+	[ -x "$INIT" ] && "$INIT" start
+	log "tailscale updated"
+	;;
+uninstall)
+	[ -x "$INIT" ] && "$INIT" stop
+	[ -x "$INIT" ] && "$INIT" disable
+	log "opkg remove tailscale"
+	opkg remove tailscale
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		log "opkg remove failed (rc=$rc)"
+		exit $rc
+	fi
+	if [ "$2" = "purge" ]; then
+		log "removing /etc/tailscale, /var/lib/tailscale and /etc/config/tailscale"
+		rm -rf /etc/tailscale /var/lib/tailscale /etc/config/tailscale
+	fi
+	log "tailscale uninstalled"
+	;;
+*)
+	echo "usage: $0 install|update|uninstall [purge]"
+	exit 2
+	;;
+esac
+exit 0

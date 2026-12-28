@@ -1,0 +1,306 @@
+<%#
+ Tailscale settings page -- Lua LuCI (OpenWrt 21.02)
+-%>
+<%+header%>
+
+<style type="text/css">
+	body { --ts-ok: #2e7d32; --ts-err: #c62828; --ts-dim: #888888; }
+	body[data-theme=dark] { --ts-ok: #81c784; --ts-err: #ef9a9a; --ts-dim: #b0b0b0; }
+	.ts-title { font-weight:bold; }
+	.ts-hint { color: var(--ts-dim, #888); font-size:90%; margin:2px 0 0 0; }
+	.ts-msg { margin:8px 0; }
+	.ts-msg.ok { color: var(--ts-ok, #2e7d32); }
+	.ts-msg.err { color: var(--ts-err, #c62828); }
+	.ts-routes-box { border:1px solid var(--borderColor, #ddd); padding:6px; background: transparent; color: inherit; border-radius:3px; margin-bottom:6px; }
+	.ts-routes-box label { display:inline-block; margin:2px 12px 2px 0; white-space:nowrap; }
+	.ts-actions button { margin:2px 4px 2px 0; }
+	.ts-form .cbi-value { margin: .5em 0; }
+	.ts-form .cbi-value-title { width: 200px; }
+	.ts-form input[type=text], .ts-form input[type=number], .ts-form select { min-width: 260px; }
+</style>
+
+<h2 name="content">Tailscale &mdash; <%:Node Preferences%></h2>
+<div class="cbi-map-descr"><%:Node preferences are applied immediately with the tailscale CLI. Daemon settings are on the Basic Settings page.%></div>
+
+<div class="ts-msg" id="ts-msg"></div>
+
+<fieldset class="cbi-section">
+	<legend><%:Node preferences%></legend>
+	<div class="ts-form">
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_accept_routes"><%:Accept routes%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_accept_routes" />
+				<div class="ts-hint"><%:Accept subnet routes advertised by other nodes.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_accept_dns"><%:Accept DNS%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_accept_dns" />
+				<div class="ts-hint"><%:Use the DNS configuration sent by the tailnet (MagicDNS).%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_advertise_exit_node"><%:Advertise as exit node%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_advertise_exit_node" />
+				<div class="ts-hint"><%:Offer this device as an exit node; approve it in the Tailscale admin console.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_advertise_routes"><%:Advertise routes%></label>
+			<div class="cbi-value-field">
+				<div class="ts-routes-box" id="ts-subroutes"><span class="ts-hint"><%:Loading…%></span></div>
+				<input type="text" class="cbi-input-text" id="f_advertise_routes" style="width:420px; max-width:100%" placeholder="192.168.1.0/24, 10.0.0.0/8" />
+				<div class="ts-hint"><%:Comma separated CIDRs. Tick the detected subnets above or type your own.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_exit_node"><%:Exit node%></label>
+			<div class="cbi-value-field">
+				<select id="f_exit_node" class="cbi-input-select"></select>
+				<div class="ts-hint"><%:Route internet traffic through an exit node advertised by a peer.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_exit_node_allow_lan"><%:Exit node: allow LAN%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_exit_node_allow_lan" />
+				<div class="ts-hint"><%:Allow access to the local LAN while an exit node is in use.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_shields_up"><%:Shields up%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_shields_up" />
+				<div class="ts-hint"><%:Drop all incoming connections from the tailnet.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_ssh"><%:Tailscale SSH%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_ssh" />
+				<div class="ts-hint"><%:Run the Tailscale SSH server.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_no_snat"><%:Disable SNAT%></label>
+			<div class="cbi-value-field">
+				<input type="checkbox" id="f_no_snat" />
+				<div class="ts-hint"><%:Do not masquerade traffic to advertised subnet routes (NoSNAT).%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="f_hostname"><%:Hostname%></label>
+			<div class="cbi-value-field">
+				<input type="text" class="cbi-input-text" id="f_hostname" />
+				<div class="ts-hint"><%:Leave empty to use the system hostname.%></div>
+			</div>
+		</div>
+
+		<div class="cbi-value">
+			<div class="cbi-value-field ts-actions">
+				<button class="cbi-button cbi-button-apply" id="btn-save-prefs" disabled="disabled"><%:Save preferences%></button>
+			</div>
+		</div>
+	</div>
+</fieldset>
+
+
+<script type="text/javascript">
+//<![CDATA[
+(function() {
+	var API   = '<%=url("admin", "vpn", "tailscale", "api")%>';
+	var TOKEN = '<%=token%>';
+
+	function $(id) { return document.getElementById(id); }
+
+	function enc(o) {
+		var a = [];
+		for (var k in o) {
+			if (Object.prototype.hasOwnProperty.call(o, k))
+				a.push(encodeURIComponent(k) + '=' + encodeURIComponent(o[k]));
+		}
+		return a.join('&');
+	}
+
+	function api(action, data, cb) {
+		var xhr = new XMLHttpRequest();
+		var url = API + '?action=' + encodeURIComponent(action);
+		if (data) {
+			data.token = TOKEN;
+			xhr.open('POST', url, true);
+			xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+		} else {
+			xhr.open('GET', url, true);
+		}
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== 4) return;
+			var r;
+			try { r = JSON.parse(xhr.responseText); }
+			catch (e) { r = { ok: false, error: xhr.responseText || ('HTTP ' + xhr.status) }; }
+			cb(r, xhr.status);
+		};
+		xhr.send(data ? enc(data) : null);
+	}
+
+	function msg(s, cls) {
+		var m = $('ts-msg');
+		m.textContent = s || '';
+		m.className = 'ts-msg ' + (cls || '');
+	}
+
+	function chk(id, v) { $(id).checked = !!v; }
+	function bv(id) { return $(id).checked ? '1' : '0'; }
+
+	function isArray(v) { return Object.prototype.toString.call(v) === '[object Array]'; }
+
+	function routeList() {
+		return $('f_advertise_routes').value.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s !== ''; });
+	}
+
+	function syncChecks() {
+		var cur = routeList();
+		var boxes = document.querySelectorAll('#ts-subroutes input[type=checkbox]');
+		for (var i = 0; i < boxes.length; i++)
+			boxes[i].checked = (cur.indexOf(boxes[i].value) >= 0);
+	}
+
+	function renderSubroutes(list) {
+		var box = $('ts-subroutes');
+		box.innerHTML = '';
+		if (!list || !list.length) {
+			var sp = document.createElement('span');
+			sp.className = 'ts-hint';
+			sp.textContent = '<%:No connected IPv4 subnets detected.%>';
+			box.appendChild(sp);
+			return;
+		}
+		for (var i = 0; i < list.length; i++) {
+			var lab = document.createElement('label');
+			var cb = document.createElement('input');
+			cb.type = 'checkbox';
+			cb.value = list[i];
+			cb.onchange = (function(boxEl) {
+				return function() {
+					var cur = routeList();
+					var idx = cur.indexOf(boxEl.value);
+					if (boxEl.checked && idx < 0) cur.push(boxEl.value);
+					if (!boxEl.checked && idx >= 0) cur.splice(idx, 1);
+					$('f_advertise_routes').value = cur.join(', ');
+				};
+			})(cb);
+			lab.appendChild(cb);
+			lab.appendChild(document.createTextNode(' ' + list[i]));
+			box.appendChild(lab);
+		}
+		syncChecks();
+	}
+
+	function fillPrefs(s) {
+		chk('f_accept_routes', s.accept_routes);
+		chk('f_accept_dns', s.accept_dns);
+		chk('f_advertise_exit_node', s.advertise_exit_node);
+		chk('f_exit_node_allow_lan', s.exit_node_allow_lan);
+		chk('f_shields_up', s.shields_up);
+		chk('f_ssh', s.ssh);
+		chk('f_no_snat', s.no_snat);
+		$('f_hostname').value = s.hostname || '';
+
+		var routes = isArray(s.advertise_routes) ? s.advertise_routes : [];
+		$('f_advertise_routes').value = routes.join(', ');
+
+		renderSubroutes(isArray(s.subroutes) ? s.subroutes : []);
+		syncChecks();
+
+		$('btn-save-prefs').disabled = false;
+	}
+
+	function fillExitNodes(list) {
+		var sel = $('f_exit_node');
+		var cur = sel.value;
+		sel.innerHTML = '';
+		var opt0 = document.createElement('option');
+		opt0.value = '';
+		opt0.textContent = '<%:None%>';
+		sel.appendChild(opt0);
+		for (var i = 0; i < list.length; i++) {
+			var o = document.createElement('option');
+			var ip = list[i].ip;
+			o.value = ip;
+			o.textContent = list[i].name + ' (' + ip + ')' + (list[i].online ? '' : ' — <%:offline%>');
+			sel.appendChild(o);
+		}
+		if (cur) sel.value = cur;
+	}
+
+	function loadAll() {
+		api('settings', null, function(s) {
+			if (!s || s.ok === false) {
+				msg((s && s.error) || '<%:Error loading settings%>', 'err');
+				return;
+			}
+			fillPrefs(s);
+			api('status', null, function(st) {
+				if (st && st.exit_nodes)
+					fillExitNodes(isArray(st.exit_nodes) ? st.exit_nodes : []);
+				var sel = $('f_exit_node');
+				// preselect the saved exit node (prefs may hold an IP or a node ID)
+				if (s.exit_node) {
+					var found = false;
+					for (var i = 0; i < sel.options.length; i++)
+						if (sel.options[i].value === s.exit_node) { sel.value = s.exit_node; found = true; break; }
+					if (!found) {
+						var o = document.createElement('option');
+						o.value = s.exit_node;
+						o.textContent = s.exit_node;
+						sel.appendChild(o);
+						sel.value = s.exit_node;
+					}
+				}
+			});
+		});
+	}
+
+	$('f_advertise_routes').oninput = syncChecks;
+
+	$('btn-save-prefs').onclick = function() {
+		var data = {
+			accept_routes: bv('f_accept_routes'),
+			accept_dns: bv('f_accept_dns'),
+			advertise_exit_node: bv('f_advertise_exit_node'),
+			advertise_routes: $('f_advertise_routes').value || '',
+			exit_node: $('f_exit_node').value || '',
+			exit_node_allow_lan: bv('f_exit_node_allow_lan'),
+			shields_up: bv('f_shields_up'),
+			ssh: bv('f_ssh'),
+			no_snat: bv('f_no_snat'),
+			hostname: $('f_hostname').value || ''
+		};
+		api('save', data, function(r) {
+			if (r && r.ok) {
+				msg('<%:Preferences saved.%>', 'ok');
+				loadAll();
+			} else {
+				msg((r && (r.error || r.output)) || '<%:Operation failed%>', 'err');
+			}
+		});
+	};
+
+	loadAll();
+})();
+//]]>
+</script>
+
+<%+footer%>
