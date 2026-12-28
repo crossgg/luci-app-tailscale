@@ -85,11 +85,15 @@ jobs:
           tar -xf openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64.tar.xz
           mv openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64 sdk
 
-      - name: Install luci feed and copy our package
+      - name: Install feeds and copy our package
         run: |
           cd sdk
-          grep -q 'luci' feeds.conf.default || echo 'src-git luci https://github.com/openwrt/luci.git;openwrt-21.02' >> feeds.conf.default
-          ./scripts/feeds update luci
+          # The target liblucihttp-lua (built as a dependency of luci-base/host)
+          # needs lua.h from liblua, which lives in the "base" feed
+          # (openwrt.git v21.02.3).  Installing only "luci" leaves liblua
+          # missing and lucihttp fails with "fatal error: lua.h".
+          ./scripts/feeds update base luci
+          ./scripts/feeds install -a -p base
           ./scripts/feeds install -a -p luci
           mkdir -p package/custom
           cp -r ../luci-app-tailscale-lua package/custom/
