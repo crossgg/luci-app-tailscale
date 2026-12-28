@@ -8,6 +8,9 @@ Lua LuCI 只认 `controller` 里的 `entry()`，也没有安装 `ucode`，所以
 本包用纯 Lua 重写同样的界面：只调用 `tailscale` 命令行和 `/etc/init.d/tailscale`，
 不依赖 `ucode`、不依赖 rpcd 插件，菜单进 `网络 → VPN → Tailscale`。
 
+本Lua LuCI配套tailscale：[GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale)
+可在luci页面一键安装
+
 > A pure-Lua LuCI app for Lua-based LuCI (OpenWrt 21.02 and similar). It drives the
 > `tailscale` CLI and `/etc/init.d/tailscale`; it needs neither ucode nor an rpcd plugin.
 
