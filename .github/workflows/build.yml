@@ -2,16 +2,16 @@ name: build
 
 on:
   push:
-    paths:
-      - 'luci-app-tailscale-lua/**'
-      - 'tools/**'
-      - '.github/workflows/build.yml'
-  pull_request:
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Build version, e.g. 1.0.0-9 (blank = use Makefile version)'
+        required: false
+        type: string
 
 jobs:
-  # Fast path: the package is pure Lua/text, so building is just tar + control +
-  # po2lmo.py.  This job needs no SDK and finishes in seconds.
+  # Fast path: pure Lua/text, no SDK needed.
   python:
     runs-on: ubuntu-latest
     steps:
@@ -21,9 +21,15 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
+          python-version: '3.11'
 
-      - name: Regenerate translation catalog and verify it is committed
+      - name: Resolve build version
+        id: ver
+        run: |
+          python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input "${{ inputs.version }}"
+          echo "ipk_version=$(python tools/ci_version.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify translation catalog
         run: |
           python tools/mkpo.py
           git diff --exit-code -- luci-app-tailscale-lua/po
@@ -37,23 +43,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: luci-app-tailscale-lua-ipk-python
-          path: dist/*.ipk
+          path: |
+            dist/*.ipk
+            dist/SHA256SUMS
           if-no-files-found: error
 
   # Reference path: build through the real luci.mk in the 21.02.3 SDK.
-  # Validates the package Makefile and the canonical i18n package split.
+  #
+  # OpenWrt 21.02's prereq check needs `python`, `python3` and Python3 distutils.
+  # The host runner may be Ubuntu 26.04 (Python 3.14, no distutils, no `python`),
+  # so use a 22.04 container and install Python 3.10 + python-is-python3.
   sdk:
     runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
     steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential python3 python3-distutils python-is-python3 \
+            wget xz-utils file git ca-certificates
+          python3 -c 'import distutils.core; print("distutils ok")'
+          python --version
+          python3 --version
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Install build prerequisites
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential python3 wget xz-utils file
+      - name: Resolve build version
+        run: python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input "${{ inputs.version }}"
 
       - name: Download OpenWrt 21.02.3 SDK
         run: |
@@ -92,3 +113,30 @@ jobs:
           name: luci-app-tailscale-lua-ipk-sdk
           path: artifacts/*.ipk
           if-no-files-found: error
+
+  # Tag pushes create a GitHub Release with the ipk files and SHA256SUMS,
+  # so install.sh can discover them via the GitHub releases API.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [python, sdk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download python-built ipk files and checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: luci-app-tailscale-lua-ipk-python
+          path: release-files
+
+      - name: Verify checksums
+        run: |
+          cd release-files
+          sha256sum -c SHA256SUMS
+          ls -la
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true
