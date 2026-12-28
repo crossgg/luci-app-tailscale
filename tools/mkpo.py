@@ -179,6 +179,8 @@ ZH = {
     "No new log entries since the clear.": "清屏后没有新的日志。",
     "Display cleared. Old entries stay in the system log.": "已清屏；旧日志仍保留在系统日志中。",
     "Copied.": "已复制。",
+    # v10: auto-start semantics
+    "Start Tailscale automatically at boot. This does not stop the running service when disabled.": "开机时自动启动 Tailscale；关闭此项不会停止当前正在运行的服务。",
 }
 
 ids = []

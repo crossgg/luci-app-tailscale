@@ -2,11 +2,21 @@
 
 ## CI
 
-- 修复 SDK job 在 Ubuntu 24.04 上的前置检查失败：改用 `ubuntu-22.04` + Python 3.10
+- 修复 SDK job 在新版 runner 上的前置检查失败：改用 `ubuntu:22.04` 容器 + Python 3.10
   （含 distutils）+ `python-is-python3`
-- `on.push` 增加 `tags: ['v*']`，并新增 `release` job 在打 tag 时自动建 GitHub Release
-  并上传 ipk 与 `SHA256SUMS`
+- `on` 只保留 `push.tags: ['v*']` 与 `workflow_dispatch`（版本可填），普通分支推送不构建；
+  新增 `release` job 在打 tag 时自动建 GitHub Release 并上传 ipk 与 `SHA256SUMS`
+- 新增 `tools/ci_version.py`：把 tag 或手动输入的版本号同步写入 Makefile 与 build_ipk.py
 - `python` job 的 artifact 也包含 `SHA256SUMS`
+
+## 1.0.0-10
+
+- 修复状态页开机自启状态显示：`nixio.fs.glob` 返回迭代器而非表，`enabled()` 之前恒为 false
+- 开机自启统一以 `/etc/rc.d/S*tailscale` 软链为唯一事实来源，UCI `settings.enabled` 仅作镜像：
+  状态页与基本设置共用 `ts_set_enabled()`，两处显示与修改完全同步
+- 修复 CBI `enabled` 缺省时点「保存并应用」会误停服务的 bug；「启用」只管开机自启，
+  不再影响当前运行状态（服务启停请用状态页按钮）
+- `tailscale-install` 安装/更新时同步写 UCI `enabled=1`
 
 ## 1.0.0-9
 

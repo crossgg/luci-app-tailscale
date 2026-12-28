@@ -31,8 +31,8 @@ msgstr "这些设置由 tailscale 的 init 脚本读取；节点偏好保存在 
 msgid "Enable"
 msgstr "启用"
 
-msgid "Enable the Tailscale service at boot and start it now."
-msgstr "开机自启 Tailscale 服务并立即启动。"
+msgid "Start Tailscale automatically at boot. This does not stop the running service when disabled."
+msgstr "开机时自动启动 Tailscale；关闭此项不会停止当前正在运行的服务。"
 
 msgid "UDP port"
 msgstr "UDP 端口"

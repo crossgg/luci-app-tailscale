@@ -79,6 +79,7 @@ install)
 	fi
 	ensure_config
 	uci -q set tailscale.settings.fw_mode='iptables'
+	uci -q set tailscale.settings.enabled='1'
 	uci -q commit tailscale
 	[ -x "$INIT" ] && "$INIT" enable
 	[ -x "$INIT" ] && "$INIT" start
@@ -97,6 +98,8 @@ update)
 		exit $rc
 	fi
 	ensure_config
+	uci -q set tailscale.settings.enabled='1'
+	uci -q commit tailscale
 	[ -x "$INIT" ] && "$INIT" enable
 	[ -x "$INIT" ] && "$INIT" start
 	log "tailscale updated"

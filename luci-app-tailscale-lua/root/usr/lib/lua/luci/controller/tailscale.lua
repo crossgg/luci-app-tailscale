@@ -80,8 +80,43 @@ local function running()
 end
 
 local function enabled()
-	local g = fs.glob("/etc/rc.d/S*tailscale")
-	return type(g) == "table" and #g > 0
+	-- nixio.fs.glob returns an iterator, not a table
+	for f in (fs.glob("/etc/rc.d/S*tailscale") or function() end) do
+		return true
+	end
+	return false
+end
+
+-- Single source of truth for "auto-start": /etc/rc.d/S*tailscale (procd links).
+-- Keep UCI settings.enabled as a mirror for UCI consumers, but never trust it
+-- as the authoritative state.
+function ts_set_enabled(on)
+	if not fs.access(TS_INIT) then
+		return false, "init script not found"
+	end
+
+	local op = on and "enable" or "disable"
+	local o, rc = run(TS_INIT .. " " .. op)
+	if rc ~= 0 then
+		return false, (o ~= "") and o or (op .. " failed")
+	end
+
+	local c = uci.cursor()
+	c:load("tailscale")
+	if c:get("tailscale", "settings") then
+		c:set("tailscale", "settings", "enabled", on and "1" or "0")
+		c:commit("tailscale")
+	end
+
+	return true, o
+end
+
+function ts_enabled()
+	return enabled()
+end
+
+function ts_running()
+	return running()
 end
 
 local function ts_version()
@@ -464,6 +499,11 @@ local function do_service()
 	end
 	if not fs.access(TS_INIT) then
 		return { ok = false, error = "init script not found" }
+	end
+
+	if op == "enable" or op == "disable" then
+		local ok, o = ts_set_enabled(op == "enable")
+		return { ok = ok, output = o }
 	end
 
 	local o, rc = run(TS_INIT .. " " .. op)

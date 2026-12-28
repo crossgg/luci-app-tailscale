@@ -3,10 +3,11 @@
 -- Everything on this page is written to /etc/config/tailscale (section
 -- "settings") where GuNanOvO's /etc/init.d/tailscale picks it up:
 --   port, fw_mode, state_file, group, log_stdout, log_stderr
--- plus our own "enabled" switch, handled in on_after_commit.
+-- plus our own "enabled" switch, backed by the rc.d auto-start links.
 
-local sys = require "luci.sys"
-local uci = require "luci.model.uci"
+local sys  = require "luci.sys"
+local uci  = require "luci.model.uci"
+local ctrl = require "luci.controller.tailscale"
 
 local m, s, o
 
@@ -29,15 +30,12 @@ m = Map("tailscale", translate("Tailscale"),
 	translate("Settings read by the tailscale init script. Node preferences live in tailscaled and are changed on the Node Preferences page."))
 
 -- Commit hook: /etc/init.d/tailscale is not registered in ucitrack, so
--- "Save & Apply" alone does not restart it.
+-- "Save & Apply" alone does not restart it.  Only restart when the daemon is
+-- supposed to be running; the "enabled" flag itself is handled in its own
+-- write/remove handlers and only controls auto-start links.
 function m.on_after_commit(self)
-	local en = self.uci:get("tailscale", "settings", "enabled")
-	if en == "1" then
-		sys.call("/etc/init.d/tailscale enable")
+	if ctrl.ts_enabled() and ctrl.ts_running() then
 		sys.call("/etc/init.d/tailscale restart")
-	else
-		sys.call("/etc/init.d/tailscale stop")
-		sys.call("/etc/init.d/tailscale disable")
 	end
 end
 
@@ -47,8 +45,17 @@ s.addremove = false
 
 o = s:option(Flag, "enabled", translate("Enable"))
 o.rmempty = false
-o.default = "1"
-o.description = translate("Enable the Tailscale service at boot and start it now.")
+o.default = "0"
+o.description = translate("Start Tailscale automatically at boot. This does not stop the running service when disabled.")
+o.cfgvalue = function(self, section)
+	return ctrl.ts_enabled() and "1" or "0"
+end
+o.write = function(self, section, value)
+	ctrl.ts_set_enabled(value == "1")
+end
+o.remove = function(self, section)
+	-- do not disable auto-start just because the UCI mirror was removed
+end
 
 o = s:option(Value, "port", translate("UDP port"))
 o.datatype = "range(1,65535)"
