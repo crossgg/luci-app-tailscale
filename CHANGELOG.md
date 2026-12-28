@@ -1,5 +1,22 @@
 # Changelog
 
+## CI
+
+- 修复 SDK job 在 Ubuntu 24.04 上的前置检查失败：改用 `ubuntu-22.04` + Python 3.10
+  （含 distutils）+ `python-is-python3`
+- `on.push` 增加 `tags: ['v*']`，并新增 `release` job 在打 tag 时自动建 GitHub Release
+  并上传 ipk 与 `SHA256SUMS`
+- `python` job 的 artifact 也包含 `SHA256SUMS`
+
+## 1.0.0-9
+
+- 基本设置（CBI）在 `/etc/config/tailscale` 缺失或没有 `settings` 段时自动补建默认值，
+  避免页面只剩一行说明、表单不显示
+- `tailscale-install` 的 install/update 同样确保 `settings` 段存在，且把 `fw_mode`
+  写成 `iptables`（解决 nftables 缺 `nft_chain_nat` 导致的 postrouting 链错误）
+- 登录超时时把 `/tmp/tailscale-login.log` 末尾直接显示在状态页，便于定位
+  controlplane 超时等错误
+
 ## 1.0.0-8
 
 - 新增根目录 `install.sh` 一键安装/卸载脚本：通过 GitHub API 取最新 Release 资产，

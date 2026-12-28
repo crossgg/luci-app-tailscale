@@ -5,7 +5,7 @@
 #   sh install.sh                        # install the main + zh-cn i18n ipk
 #   sh install.sh --with-tailscale        # also install GuNanOvO Tailscale
 #   sh install.sh --no-i18n               # install main package only
-#   sh install.sh --version 1.0.0-7       # pin a version instead of latest release
+#   sh install.sh --version 1.0.0-9       # pin a version instead of latest release
 #   sh install.sh --url <download-dir>    # mirror prefix for release assets
 #   sh install.sh --local /tmp/dist        # offline: install local ipk files
 #   sh install.sh --uninstall             # uninstall the LuCI app only

@@ -6,8 +6,24 @@
 -- plus our own "enabled" switch, handled in on_after_commit.
 
 local sys = require "luci.sys"
+local uci = require "luci.model.uci"
 
 local m, s, o
+
+-- /etc/config/tailscale may be empty or missing (some Tailscale installs do
+-- not ship it, or it was removed by a purge).  NamedSection does not render at
+-- all when the section is absent, so make sure it exists before building the
+-- map.  Use a separate cursor so the map's own cursor is not left loaded.
+local bootstrap = uci.cursor()
+if not bootstrap:get("tailscale", "settings") then
+	bootstrap:section("tailscale", "settings", "settings")
+	bootstrap:set("tailscale", "settings", "port", "41641")
+	bootstrap:set("tailscale", "settings", "fw_mode", "iptables")
+	bootstrap:set("tailscale", "settings", "state_file", "/etc/tailscale/tailscaled.state")
+	bootstrap:set("tailscale", "settings", "log_stdout", "1")
+	bootstrap:set("tailscale", "settings", "log_stderr", "1")
+	bootstrap:commit("tailscale")
+end
 
 m = Map("tailscale", translate("Tailscale"),
 	translate("Settings read by the tailscale init script. Node preferences live in tailscaled and are changed on the Node Preferences page."))

@@ -31,7 +31,7 @@ OUT = ROOT / "dist"
 NAME = "luci-app-tailscale-lua"
 I18N_NAME = "luci-i18n-tailscale-lua-zh-cn"
 VERSION = "1.0.0"
-RELEASE = "8"
+RELEASE = "9"
 
 # LuCI 21.02 caches the controller index in /tmp/luci-indexcache and only
 # rebuilds it when a controller file is NEWER than the cache.  Files packed

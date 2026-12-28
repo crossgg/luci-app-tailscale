@@ -156,9 +156,22 @@ local function get_status()
 		ipv6      = "",
 		health    = {},
 		auth_url  = "",
+		login_log = "",
 		peers     = {},
 		exit_nodes = {}
 	}
+
+	if fs.access(TS_LOGIN_LOG) then
+		local txt = fs.readfile(TS_LOGIN_LOG) or ""
+		local lines = {}
+		for line in txt:gmatch("[^\r\n]+") do
+			lines[#lines + 1] = line
+		end
+		if #lines > 8 then
+			lines = { unpack(lines, #lines - 7) }
+		end
+		st.login_log = table.concat(lines, "\n")
+	end
 
 	if not st.installed then
 		return st

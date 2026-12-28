@@ -50,6 +50,20 @@ add_feed() {
 	return 0
 }
 
+ensure_config() {
+	if ! uci -q get tailscale.settings >/dev/null 2>&1; then
+		log "creating /etc/config/tailscale with settings section"
+		uci -q batch <<'EOF'
+set tailscale.settings=settings
+set tailscale.settings.port='41641'
+set tailscale.settings.state_file='/etc/tailscale/tailscaled.state'
+set tailscale.settings.log_stdout='1'
+set tailscale.settings.log_stderr='1'
+commit tailscale
+EOF
+	fi
+}
+
 case "$1" in
 install)
 	add_key || exit 1
@@ -63,11 +77,9 @@ install)
 		log "opkg install failed (rc=$rc)"
 		exit $rc
 	fi
-	# The package ships fw_mode=nftables, the 21.02 firmware uses fw3/iptables.
-	uci -q get tailscale.settings >/dev/null 2>&1 && {
-		uci -q set tailscale.settings.fw_mode='iptables'
-		uci -q commit tailscale
-	}
+	ensure_config
+	uci -q set tailscale.settings.fw_mode='iptables'
+	uci -q commit tailscale
 	[ -x "$INIT" ] && "$INIT" enable
 	[ -x "$INIT" ] && "$INIT" start
 	log "tailscale installed"
@@ -84,6 +96,7 @@ update)
 		log "opkg upgrade failed (rc=$rc)"
 		exit $rc
 	fi
+	ensure_config
 	[ -x "$INIT" ] && "$INIT" enable
 	[ -x "$INIT" ] && "$INIT" start
 	log "tailscale updated"

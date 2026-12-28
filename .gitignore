@@ -1,8 +1,9 @@
-# firmware analysis scratch
+# firmware analysis / downloaded action logs
 rootfs/
 *.bin
 *.bin.squashfs
 *.squashfs
+logs_*.zip
 
 # local build output
 dist/

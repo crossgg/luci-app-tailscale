@@ -11,6 +11,7 @@ Lua LuCI 只认 `controller` 里的 `entry()`，也没有安装 `ucode`，所以
 本Lua LuCI配套tailscale：[GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale)
 可在luci页面一键安装
 
+
 > A pure-Lua LuCI app for Lua-based LuCI (OpenWrt 21.02 and similar). It drives the
 > `tailscale` CLI and `/etc/init.d/tailscale`; it needs neither ucode nor an rpcd plugin.
 
@@ -24,7 +25,7 @@ Lua LuCI 只认 `controller` 里的 `entry()`，也没有安装 `ucode`，所以
 | 菜单 | `网络 → VPN → Tailscale`（`admin/vpn/tailscale`） |
 | 依赖 | 固件里已有的 `tailscale` CLI 与 `/etc/init.d/tailscale`（GuNanOvO `openwrt-tailscale` 包或上游 `tailscaled` 包均可） |
 | 接口要求 | `tailscale set`、`tailscale login`（建议 Tailscale ≥ 1.48；GuNanOvO 现行 1.106 可用） |
-| 版本 | 1.0.0-8 |
+| 版本 | 1.0.0-9 |
 
 ## 页面
 
@@ -125,7 +126,7 @@ sh /tmp/install.sh
 |---|---|
 | `--with-tailscale` | 顺带安装/更新 GuNanOvO 版 Tailscale（与状态页「一键安装」等价） |
 | `--no-i18n` | 只装主包，不装中文翻译 |
-| `--version 1.0.0-8` | 指定版本（默认 latest） |
+| `--version 1.0.0-9` | 指定版本（默认 latest） |
 | `--url <镜像目录>` | 换 Release 资产下载目录（GitHub 不通时用镜像） |
 | `--local <目录>` | 离线安装：直接装本地目录里的 ipk 与 `SHA256SUMS` |
 | `--uninstall` | 卸载本插件（默认**不**动 Tailscale） |
@@ -144,14 +145,14 @@ sh /tmp/install.sh --with-tailscale
 
 ```sh
 python tools/build_ipk.py
-# -> dist/luci-app-tailscale-lua_1.0.0-8_all.ipk
-# -> dist/luci-i18n-tailscale-lua-zh-cn_1.0.0-8_all.ipk
+# -> dist/luci-app-tailscale-lua_1.0.0-9_all.ipk
+# -> dist/luci-i18n-tailscale-lua-zh-cn_1.0.0-9_all.ipk
 
-scp dist/luci-app-tailscale-lua_1.0.0-8_all.ipk \
-    dist/luci-i18n-tailscale-lua-zh-cn_1.0.0-8_all.ipk root@<router>:/tmp/
+scp dist/luci-app-tailscale-lua_1.0.0-9_all.ipk \
+    dist/luci-i18n-tailscale-lua-zh-cn_1.0.0-9_all.ipk root@<router>:/tmp/
 ssh root@<router>
-opkg install /tmp/luci-app-tailscale-lua_1.0.0-8_all.ipk \
-             /tmp/luci-i18n-tailscale-lua-zh-cn_1.0.0-8_all.ipk
+opkg install /tmp/luci-app-tailscale-lua_1.0.0-9_all.ipk \
+             /tmp/luci-i18n-tailscale-lua-zh-cn_1.0.0-9_all.ipk
 ```
 
 主包的 `postinst` 会在安装时清 `/tmp/luci-indexcache`、`/tmp/luci-modulecache/` 并发 HUP 给
@@ -179,17 +180,26 @@ rpcd（与 `luci.mk` 的默认 postinst 相同），一般不需要手动清缓�
 
 ## 构建
 
-`.github/workflows/build.yml` 有两个可并行的 job：
+`.github/workflows/build.yml` 有三个 job：
 
 - **python**：不下载 SDK，`python tools/mkpo.py`（顺便检查 po 与仓库一致）+
-  `python tools/build_ipk.py`，秒级出两个 `_all.ipk`，artifact 名
+  `python tools/build_ipk.py`，秒级出两个 `_all.ipk` 与 `SHA256SUMS`，artifact 名
   `luci-app-tailscale-lua-ipk-python`
-- **sdk**：下载 OpenWrt 21.02.3 SDK（x86_64 目标即可，包是 `all`），安装 `luci` feed，
-  `make package/.../compile` 走真实 `luci.mk`，验证包 Makefile 与官方 i18n 拆包，artifact 名
-  `luci-app-tailscale-lua-ipk-sdk`
+- **sdk**：在 `ubuntu-22.04` + Python 3.10 上下 OpenWrt 21.02.3 SDK（x86_64 目标即可，
+  包是 `all`），安装 `luci` feed，`make package/.../compile` 走真实 `luci.mk`，验证包
+  Makefile 与官方 i18n 拆包，artifact 名 `luci-app-tailscale-lua-ipk-sdk`
+- **release**：仅 `v*` tag 推送触发，校验 `SHA256SUMS` 后把两个 ipk 和校验和自动创建为
+  GitHub Release 附件，供 `install.sh` 通过 GitHub API 下载
 
 本包全是 Lua/HTML/文本，没有需要交叉编译的东西，所以 Python 路径和 SDK 路径的产物等价；
 都是 `Architecture: all`。只有出现 C 扩展/二进制时才必须走 SDK。
+
+> 21.02 SDK 的前置检查要求 `python`、`python3` 与 Python3 `distutils`。Ubuntu 24.04
+> 没有 `python` 命令，且 Python 3.12 移除了 distutils，所以 sdk job 固定用 `ubuntu-22.04`
+> + `setup-python@3.10` + `python-is-python3`。
+
+**打 tag 发版**：`git tag v1.0.0-9 && git push origin v1.0.0-9`，workflow 会自动构建并创建
+Release（无需手动上传附件）。
 
 ## 目录结构
 
