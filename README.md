@@ -11,6 +11,7 @@ Lua LuCI 只认 `controller` 里的 `entry()`，也没有安装 `ucode`，所以
 本Lua LuCI配套tailscale：[GuNanOvO/openwrt-tailscale](https://github.com/GuNanOvO/openwrt-tailscale)
 可在luci页面一键安装
 
+
 > A pure-Lua LuCI app for Lua-based LuCI (OpenWrt 21.02 and similar). It drives the
 > `tailscale` CLI and `/etc/init.d/tailscale`; it needs neither ucode nor an rpcd plugin.
 
@@ -180,36 +181,41 @@ rpcd（与 `luci.mk` 的默认 postinst 相同），一般不需要手动清缓�
 ## 构建与发布
 
 `.github/workflows/build.yml` 只在**推送 `v*` tag** 或**手动触发（workflow_dispatch）**时运行，
-推送普通分支不会构建。三个 job：
+推送普通分支不会构建。四个 job：
 
-- **python**：不下载 SDK，`python tools/ci_version.py` 定版本 → `python tools/mkpo.py`
-  （顺便检查 po 与仓库一致）→ `python tools/build_ipk.py`，秒级出两个 `_all.ipk` 与
-  `SHA256SUMS`，artifact `luci-app-tailscale-lua-ipk-python`
-- **sdk**：在 `ubuntu:22.04` 容器里装 Python 3.10 + `python-is-python3` + `python3-distutils`
-  后下 OpenWrt 21.02.3 SDK（x86_64 目标即可，包是 `all`），安装 `luci` feed，
-  `make package/.../compile` 走真实 `luci.mk`，验证包 Makefile 与官方 i18n 拆包，
-  artifact `luci-app-tailscale-lua-ipk-sdk`
+- **version**：只用 `tools/ci_version.py` 解析出版本字符串，不改任何仓库文件
+- **python**：不下载 SDK，`python tools/mkpo.py` 检查 po 一致性 →
+  `python tools/build_ipk.py`，秒级出两个 `_all.ipk` 与 `SHA256SUMS`，artifact
+  `luci-app-tailscale-lua-ipk-python`
+- **sdk**：在 `ubuntu:22.04` 容器里装齐 21.02 SDK 前置依赖，下载 SDK 与 base+luci feed，
+  用 `make package/custom/luci-app-tailscale-lua/compile` 一次打出主包与 i18n 包，
+  验证包 Makefile 与官方 `luci.mk` 兼容，artifact `luci-app-tailscale-lua-ipk-sdk`
 - **release**：仅 `v*` tag 推送触发，校验 `SHA256SUMS` 后把两个 ipk 和校验和自动创建为
   GitHub Release 附件，供 `install.sh` 通过 GitHub API 下载
 
-版本号规则（`tools/ci_version.py`）：tag `v1.0.0-10` → 包版本 `1.0.0-10`；手动触发时可填
-`version` 输入框（如 `1.0.0-10`），留空则用 `Makefile` 里的当前版本。定版本后会同步改写
-`Makefile` 与 `build_ipk.py`，两个 job 与产物一致。
+**版本号不需要每次改文件**：`version` job 按优先级 ①手动触发的 `version` 输入框 →
+②tag 名（去掉 `v`）→③Makefile 兜底值 `1.0.0-10` 解析，然后通过环境变量
+`LUCI_TAILSCALE_VERSION` 传给 python 与 sdk 两个 job：
+
+- Makefile：`PKG_VERSION:=$(if $(LUCI_TAILSCALE_VERSION),$(LUCI_TAILSCALE_VERSION),1.0.0-10)`
+  且 `PKG_PO_VERSION:=$(PKG_VERSION)`（让 i18n 包与主包同版本）
+- `tools/build_ipk.py`：`VERSION, RELEASE = os.environ["LUCI_TAILSCALE_VERSION"].rsplit("-", 1)`
+
+因此发版只需打 tag：
+
+```sh
+git tag v1.0.0-11 && git push origin v1.0.0-11
+```
+
+两个 job 自动产出 `1.0.0-11_all.ipk` 并创建 Release，无需编辑任何文件、无需手动上传附件。
+手动点 Run workflow 可填 `version` 指定版本，留空则用当前默认版本。
 
 本包全是 Lua/HTML/文本，没有需要交叉编译的东西，所以 Python 路径和 SDK 路径的产物等价；
 都是 `Architecture: all`。只有出现 C 扩展/二进制时才必须走 SDK。
 
-> 21.02 SDK 的前置检查要求 `python`、`python3` 与 Python3 `distutils`，而新版 Ubuntu
-> runner（24.04 / 26.04）没有 `python` 命令且 Python ≥ 3.12 移除了 distutils，所以 sdk
-> job 固定跑在 `ubuntu:22.04` 容器里。
-
-**发版**：
-
-```sh
-git tag v1.0.0-10 && git push origin v1.0.0-10
-```
-
-workflow 自动构建并创建 Release，无需手动上传附件。
+> 21.02 SDK 的前置检查要求 `python`、`python3`、Python3 `distutils`、ncurses、gawk、
+> unzip、rsync；新版 Ubuntu runner（24.04/26.04）不满足，所以 sdk job 固定跑在
+> `ubuntu:22.04` 容器里，并显式 `update-alternatives --set awk /usr/bin/gawk`。
 
 ## 目录结构
 

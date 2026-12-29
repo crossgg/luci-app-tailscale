@@ -9,6 +9,14 @@
 - 新增 `tools/ci_version.py`：把 tag 或手动输入的版本号同步写入 Makefile 与 build_ipk.py
 - `python` job 的 artifact 也包含 `SHA256SUMS`
 
+## CI
+
+- 版本改为环境变量注入 `LUCI_TAILSCALE_VERSION`：从 tag 或 workflow_dispatch 输入解析，
+  构建不再修改仓库文件；`Makefile` 的 `PKG_PO_VERSION:=$(PKG_VERSION)` 让 i18n 包与主包同版本
+- 修正 SDK job 只调用一次 `make package/custom/luci-app-tailscale-lua/compile`（luci.mk 会
+  同时产出主包和 i18n 包），修复 `No rule to make target '.../luci-i18n-.../compile'`
+- `tools/ci_version.py` 退化为纯解析脚本，不再改写 Makefile 与 build_ipk.py
+
 ## 1.0.0-10
 
 - 修复状态页开机自启状态显示：`nixio.fs.glob` 返回迭代器而非表，`enabled()` 之前恒为 false

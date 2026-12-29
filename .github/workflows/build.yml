@@ -6,14 +6,30 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Build version, e.g. 1.0.0-10 (blank = use Makefile version)'
+        description: 'Version to build, e.g. 1.0.0-11 (blank = tag or Makefile default)'
         required: false
         type: string
 
 jobs:
+  # Resolve the version once; no repository file is modified.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input="${{ inputs.version }}"
+
   # Fast path: pure Lua/text, no SDK needed.
   python:
+    needs: version
     runs-on: ubuntu-latest
+    env:
+      LUCI_TAILSCALE_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,12 +38,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Resolve build version
-        id: ver
-        run: |
-          python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input="${{ inputs.version }}"
-          echo "ipk_version=$(python tools/ci_version.py)" >> "$GITHUB_OUTPUT"
 
       - name: Verify translation catalog
         run: |
@@ -50,13 +60,16 @@ jobs:
 
   # Reference path: build through the real luci.mk in the 21.02.3 SDK.
   #
-  # OpenWrt 21.02's prereq check needs `python`, `python3` and Python3 distutils.
-  # The host runner may be Ubuntu 26.04 (Python 3.14, no distutils, no `python`),
-  # so use a 22.04 container and install Python 3.10 + python-is-python3.
+  # OpenWrt 21.02's prereq check needs `python`, `python3` and Python3 distutils,
+  # plus ncurses, gawk, unzip and rsync.  Pin an ubuntu:22.04 container so the
+  # environment never drifts with GitHub runner upgrades.
   sdk:
+    needs: version
     runs-on: ubuntu-latest
     container:
       image: ubuntu:22.04
+    env:
+      LUCI_TAILSCALE_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Install build prerequisites
         run: |
@@ -76,9 +89,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve build version
-        run: python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input="${{ inputs.version }}"
-
       - name: Download OpenWrt 21.02.3 SDK
         run: |
           wget -q https://downloads.openwrt.org/releases/21.02.3/targets/x86/64/openwrt-sdk-21.02.3-x86-64_gcc-8.4.0_musl.Linux-x86_64.tar.xz
@@ -88,10 +98,8 @@ jobs:
       - name: Install feeds and copy our package
         run: |
           cd sdk
-          # The target liblucihttp-lua (built as a dependency of luci-base/host)
-          # needs lua.h from liblua, which lives in the "base" feed
-          # (openwrt.git v21.02.3).  Installing only "luci" leaves liblua
-          # missing and lucihttp fails with "fatal error: lua.h".
+          # liblucihttp-lua (dependency of luci-base/host) needs lua.h from
+          # liblua, which lives in the "base" feed (openwrt.git v21.02.3).
           ./scripts/feeds update base luci
           ./scripts/feeds install -a -p base
           ./scripts/feeds install -a -p luci

@@ -30,8 +30,10 @@ OUT = ROOT / "dist"
 
 NAME = "luci-app-tailscale-lua"
 I18N_NAME = "luci-i18n-tailscale-lua-zh-cn"
-VERSION = "1.0.0"
-RELEASE = "10"
+# Version comes from LUCI_TAILSCALE_VERSION (CI injects it from the tag or
+# workflow_dispatch input); no repository files need to be edited for a release.
+_full_version = os.environ.get("LUCI_TAILSCALE_VERSION", "1.0.0-10")
+VERSION, RELEASE = _full_version.rsplit("-", 1)
 
 # LuCI 21.02 caches the controller index in /tmp/luci-indexcache and only
 # rebuilds it when a controller file is NEWER than the cache.  Files packed
