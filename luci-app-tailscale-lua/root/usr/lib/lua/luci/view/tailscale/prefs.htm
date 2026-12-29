@@ -227,6 +227,10 @@
 		$('btn-save-prefs').disabled = false;
 	}
 
+	function syncExitLan() {
+		$('f_exit_node_allow_lan').disabled = !$('f_exit_node').value;
+	}
+
 	function fillExitNodes(list) {
 		var sel = $('f_exit_node');
 		var cur = sel.value;
@@ -269,11 +273,13 @@
 						sel.value = s.exit_node;
 					}
 				}
+				syncExitLan();
 			});
 		});
 	}
 
 	$('f_advertise_routes').oninput = syncChecks;
+	$('f_exit_node').onchange = syncExitLan;
 
 	$('btn-save-prefs').onclick = function() {
 		var data = {

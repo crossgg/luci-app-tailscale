@@ -79,9 +79,9 @@
 			setLine('fw-s-dev', r.device,
 				'tailscale0: ' + (r.device ? '<%:attached%>' : '<%:not attached%>'));
 			var fwds = [];
-			if (r.lan_vpn) fwds.push('lan &rarr; vpn');
-			if (r.vpn_lan) fwds.push('vpn &rarr; lan');
-			if (r.vpn_wan) fwds.push('vpn &rarr; wan');
+			if (r.lan_vpn) fwds.push('lan &rarr; tailscale');
+			if (r.vpn_lan) fwds.push('tailscale &rarr; lan');
+			if (r.vpn_wan) fwds.push('tailscale &rarr; wan');
 			$('fw-s-fwd').className = (fwds.length === 3) ? 'ok' : 'no';
 			$('fw-s-fwd').innerHTML = '<%:forwarding%>: ' +
 				(fwds.length ? fwds.join(', ') : '<%:none%>');

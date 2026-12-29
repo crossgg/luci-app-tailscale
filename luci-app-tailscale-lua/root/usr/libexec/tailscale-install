@@ -41,12 +41,19 @@ add_feed() {
 		log "cannot determine the package architecture"
 		return 1
 	fi
-	if [ -f "$CUSTOMFEEDS" ] && grep -q "^src/gz $FEED_NAME " "$CUSTOMFEEDS"; then
+	LINE="src/gz $FEED_NAME $BASE/$ARCH"
+	if [ -f "$CUSTOMFEEDS" ] && grep -qxF "$LINE" "$CUSTOMFEEDS"; then
 		log "feed already present in $CUSTOMFEEDS"
 		return 0
 	fi
-	log "adding feed: $BASE/$ARCH"
-	echo "src/gz $FEED_NAME $BASE/$ARCH" >> "$CUSTOMFEEDS"
+	if [ -f "$CUSTOMFEEDS" ] && grep -q "^src/gz $FEED_NAME " "$CUSTOMFEEDS"; then
+		log "updating feed to: $BASE/$ARCH"
+		grep -v "^src/gz $FEED_NAME " "$CUSTOMFEEDS" > "${CUSTOMFEEDS}.tmp" || true
+		mv "${CUSTOMFEEDS}.tmp" "$CUSTOMFEEDS"
+	else
+		log "adding feed: $BASE/$ARCH"
+	fi
+	echo "$LINE" >> "$CUSTOMFEEDS"
 	return 0
 }
 

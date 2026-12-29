@@ -376,19 +376,15 @@ local function get_settings()
 		end
 	end
 
-	-- subnets we can advertise: connected IPv4 link routes
-	local routes = read_json("ip -j route")
-	if routes then
-		local seen = {}
-		for _, rt in ipairs(routes) do
-			if type(rt) == "table" and type(rt.dst) == "string"
-			   and rt.dst ~= "default" and rt.scope == "link"
-			   and rt.dst:find("/", 1, true)
-			   and not rt.dst:match("/32$") then
-				if not seen[rt.dst] then
-					seen[rt.dst] = true
-					r.subroutes[#r.subroutes + 1] = rt.dst
-				end
+	-- subnets we can advertise: connected IPv4 link routes (plain `ip route`
+	-- works with BusyBox ip, ip-tiny and ip-full; `-j` requires ip-full)
+	local seen = {}
+	for line in out("ip route"):gmatch("[^\r\n]+") do
+		local dst = line:match("^([%d%.]+/%d+)%s+")
+		if dst and line:find("scope link", 1, true) and not dst:match("/32$") then
+			if not seen[dst] then
+				seen[dst] = true
+				r.subroutes[#r.subroutes + 1] = dst
 			end
 		end
 	end
@@ -420,13 +416,16 @@ local function do_save()
 		return { ok = false, error = "invalid hostname" }
 	end
 
+	-- tailscale set rejects --exit-node-allow-lan-access=true when --exit-node is empty
+	local allow_lan = (exitnode ~= "") and tf(http.formvalue("exit_node_allow_lan")) or "false"
+
 	local args = {
 		"--accept-routes=" .. tf(http.formvalue("accept_routes")),
 		"--accept-dns=" .. tf(http.formvalue("accept_dns")),
 		"--advertise-exit-node=" .. tf(http.formvalue("advertise_exit_node")),
 		"--advertise-routes=" .. q(routes),
 		"--exit-node=" .. q(exitnode),
-		"--exit-node-allow-lan-access=" .. tf(http.formvalue("exit_node_allow_lan")),
+		"--exit-node-allow-lan-access=" .. allow_lan,
 		"--shields-up=" .. tf(http.formvalue("shields_up")),
 		"--ssh=" .. tf(http.formvalue("ssh")),
 		"--snat-subnet-routes=" .. ((http.formvalue("no_snat") == "1") and "false" or "true"),
@@ -474,9 +473,9 @@ local function do_login()
 	local extra = ""
 	if server ~= "" then
 		extra = extra .. " --login-server=" .. q(server)
-		if key ~= "" then
-			extra = extra .. " --auth-key=" .. q(key)
-		end
+	end
+	if key ~= "" then
+		extra = extra .. " --auth-key=" .. q(key)
 	end
 
 	local cmd = b .. " login" .. extra
@@ -559,7 +558,7 @@ local function do_firewall()
 	local zone = fw_find_zone(c)
 
 	if not zone then
-		zone = c:add("firewall", "zone")
+		zone = c:section("firewall", "zone", FW_ZONE_NAME)
 		c:set("firewall", zone, "name", FW_ZONE_NAME)
 		c:set("firewall", zone, "input", "ACCEPT")
 		c:set("firewall", zone, "output", "ACCEPT")
@@ -595,7 +594,7 @@ local function do_firewall()
 		end
 	end
 
-	-- forwardings: lan -> vpn, vpn -> lan, vpn -> wan
+	-- forwardings: lan -> tailscale, tailscale -> lan, tailscale -> wan
 	local wanted = {
 		{ "lan", FW_ZONE_NAME },
 		{ FW_ZONE_NAME, "lan" },
@@ -610,8 +609,8 @@ local function do_firewall()
 	end)
 
 	-- forget recorded forwardings that disappeared from the config
-	for key, id in pairs(state.forwardings) do
-		if not c:get("firewall", id) then
+	for key in pairs(state.forwardings) do
+		if not present[key] then
 			state.forwardings[key] = nil
 		end
 	end
@@ -622,7 +621,7 @@ local function do_firewall()
 			local id = c:add("firewall", "forwarding")
 			c:set("firewall", id, "src", w[1])
 			c:set("firewall", id, "dest", w[2])
-			state.forwardings[key] = id
+			state.forwardings[key] = true
 			changed = true
 		end
 	end
@@ -651,37 +650,47 @@ local function do_firewall_reset()
 	c:load("firewall")
 	local changed = false
 
+	-- Match sections by attribute rather than stored anonymous cfgXXXXXX IDs,
+	-- which shift whenever other firewall sections are added or removed.
 	if type(state.forwardings) == "table" then
-		for _, id in pairs(state.forwardings) do
-			if type(id) == "string" and c:get("firewall", id) then
-				c:delete("firewall", id)
-				changed = true
+		local to_del = {}
+		c:foreach("firewall", "forwarding", function(s)
+			if s.src and s.dest and state.forwardings[s.src .. ">" .. s.dest] then
+				to_del[#to_del + 1] = s[".name"]
 			end
+		end)
+		for _, id in ipairs(to_del) do
+			c:delete("firewall", id)
+			changed = true
 		end
 	end
 
-	if type(state.zone) == "string" then
+	local zone = fw_find_zone(c)
+	if zone then
 		if state.created_zone then
-			if c:get("firewall", state.zone) then
-				c:delete("firewall", state.zone)
-				changed = true
-			end
+			c:delete("firewall", zone)
+			changed = true
 		elseif state.device_added then
-			local devs = c:get("firewall", state.zone, "device")
+			local devs = c:get("firewall", zone, "device")
 			local list = {}
+			local found = false
 			if type(devs) == "table" then
 				for _, d in ipairs(devs) do
-					if d ~= "tailscale0" then list[#list + 1] = d end
+					if d == "tailscale0" then found = true
+					else list[#list + 1] = d end
 				end
-			elseif type(devs) == "string" and devs ~= "" and devs ~= "tailscale0" then
-				list[1] = devs
+			elseif type(devs) == "string" and devs ~= "" then
+				if devs == "tailscale0" then found = true
+				else list[1] = devs end
 			end
-			if #list > 0 then
-				c:set_list("firewall", state.zone, "device", list)
-			else
-				c:delete("firewall", state.zone, "device")
+			if found then
+				if #list > 0 then
+					c:set_list("firewall", zone, "device", list)
+				else
+					c:delete("firewall", zone, "device")
+				end
+				changed = true
 			end
-			changed = true
 		end
 	end
 
@@ -777,6 +786,9 @@ local function do_maintenance(op)
 	if not fs.access(TS_INSTALL_SCRIPT) then
 		return { ok = false, error = "installer script not found" }
 	end
+	if maintenance_status().running then
+		return { ok = false, error = "another package operation is already running" }
+	end
 
 	local feed = trim(http.formvalue("feed"))
 	if feed ~= "" then
@@ -803,11 +815,14 @@ local function do_maintenance(op)
 	if fs.access(TS_INSTALL_RC) then
 		fs.unlink(TS_INSTALL_RC)
 	end
+	fs.writefile(TS_INSTALL_LOG, "")
 
 	local cmd = pre .. q(TS_INSTALL_SCRIPT) .. " " .. args ..
 		" >" .. TS_INSTALL_LOG .. " 2>&1; echo $? > " .. TS_INSTALL_RC
 
-	run("sh -c " .. q(cmd .. " &"))
+	-- Group in a subshell so `;` runs in the background too, and redirect the
+	-- subshell's fds away from io.popen so this HTTP request returns right away.
+	run("sh -c " .. q("(" .. cmd .. ") >/dev/null 2>&1 &"))
 
 	return { ok = true, started = true }
 end

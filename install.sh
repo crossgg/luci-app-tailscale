@@ -57,7 +57,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--with-tailscale)     WITH_TAILSCALE=1; shift ;;
 	--no-i18n)            NO_I18N=1; shift ;;
-	--version)            PIN_VERSION="$2"; shift 2 ;;
+	--version)            PIN_VERSION="${2#v}"; shift 2 ;;
 	--url)                DL_URL="$2"; shift 2 ;;
 	--local)              LOCAL_DIR="$2"; shift 2 ;;
 	--uninstall)          UNINSTALL=1; shift ;;
@@ -89,8 +89,8 @@ find_asset_url() {
 		printf '%s' "$_json" | jq -r --arg n "$_name" \
 			'.assets[]? | select(.name==$n) | .browser_download_url' 2>/dev/null | head -n 1
 	else
-		printf '%s' "$_json" | tr ',' '\n' | grep "\"name\":\"$_name\"" | \
-			sed -n 's/.*"browser_download_url":"\([^"]*\)".*/\1/p' | head -n 1
+		printf '%s' "$_json" | grep -o "\"browser_download_url\"[ ]*:[ ]*\"[^\"]*/${_name}\"" | \
+			sed -n 's/.*"browser_download_url"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -n 1
 	fi
 }
 
@@ -142,47 +142,48 @@ if [ -n "$LOCAL_DIR" ]; then
 		cp "$LOCAL_DIR/SHA256SUMS" "$WORKDIR/"
 	fi
 else
-	log "querying GitHub API for the ${PIN_VERSION:-latest} release"
-	API_URL="${API_BASE}/releases/latest"
-	[ -n "$PIN_VERSION" ] && API_URL="${API_BASE}/releases/tags/v${PIN_VERSION}"
-
-	META="$(wget -q -O - --timeout=20 "$API_URL")" || die "cannot reach GitHub API; use --url or --local"
-	[ -n "$META" ] || die "empty response from GitHub API"
-
-	if [ -n "$DL_URL" ]; then
-		DL_URL="${DL_URL%/}"
-		BASE_DIR="$DL_URL"
+	I18N_NAME=""
+	if [ -n "$DL_URL" ] && [ -n "$PIN_VERSION" ]; then
+		BASE_DIR="${DL_URL%/}"
+		MAIN_NAME="${MAIN_PKG}_${PIN_VERSION}_all.ipk"
+		if [ "$NO_I18N" != "1" ]; then
+			I18N_NAME="${I18N_PKG}_${PIN_VERSION}_all.ipk"
+		fi
+		log "using direct URL $BASE_DIR for version $PIN_VERSION"
 	else
-		TAG="$(json_get "$META" tag_name)"
-		[ -n "$TAG" ] || die "cannot parse tag_name from GitHub API response"
-		BASE_DIR="${GH_BASE}/releases/download/${TAG}"
-		log "release tag: $TAG"
-	fi
+		log "querying GitHub API for the ${PIN_VERSION:-latest} release"
+		API_URL="${API_BASE}/releases/latest"
+		[ -n "$PIN_VERSION" ] && API_URL="${API_BASE}/releases/tags/v${PIN_VERSION}"
 
-	MAIN_NAME="$(find_asset_url "$META" "${MAIN_PKG}_${PIN_VERSION}_all.ipk")"
-	# falling back to a glob match on the version from the tag or the API
-	if [ -z "$MAIN_NAME" ]; then
+		META="$(wget -q -O - --timeout=20 "$API_URL")" || die "cannot reach GitHub API; pass --url with --version, or use --local"
+		[ -n "$META" ] || die "empty response from GitHub API"
+
+		if [ -n "$DL_URL" ]; then
+			BASE_DIR="${DL_URL%/}"
+		else
+			TAG="$(json_get "$META" tag_name)"
+			[ -n "$TAG" ] || die "cannot parse tag_name from GitHub API response"
+			BASE_DIR="${GH_BASE}/releases/download/${TAG}"
+			log "release tag: $TAG"
+		fi
+
 		if [ -n "$PIN_VERSION" ]; then
-			MAIN_NAME="${MAIN_PKG}_${PIN_VERSION}_all.ipk"
+			MAIN_NAME="$(find_asset_url "$META" "${MAIN_PKG}_${PIN_VERSION}_all.ipk")"
+			MAIN_NAME="${MAIN_NAME:+$(basename "$MAIN_NAME")}"
+			[ -n "$MAIN_NAME" ] || MAIN_NAME="${MAIN_PKG}_${PIN_VERSION}_all.ipk"
 		else
 			MAIN_NAME="$(printf '%s' "$META" | tr ',' '\n' | grep -o "${MAIN_PKG}_[0-9][^\"]*_all\.ipk" | head -n 1)"
 		fi
-	else
-		MAIN_NAME="$(basename "$MAIN_NAME")"
-	fi
-	[ -n "$MAIN_NAME" ] || die "cannot find the ${MAIN_PKG} asset"
+		[ -n "$MAIN_NAME" ] || die "cannot find the ${MAIN_PKG} asset"
 
-	I18N_NAME=""
-	if [ "$NO_I18N" != "1" ]; then
-		I18N_NAME="$(find_asset_url "$META" "${I18N_PKG}_${PIN_VERSION}_all.ipk")"
-		if [ -z "$I18N_NAME" ]; then
+		if [ "$NO_I18N" != "1" ]; then
 			if [ -n "$PIN_VERSION" ]; then
-				I18N_NAME="${I18N_PKG}_${PIN_VERSION}_all.ipk"
+				I18N_NAME="$(find_asset_url "$META" "${I18N_PKG}_${PIN_VERSION}_all.ipk")"
+				I18N_NAME="${I18N_NAME:+$(basename "$I18N_NAME")}"
+				[ -n "$I18N_NAME" ] || I18N_NAME="${I18N_PKG}_${PIN_VERSION}_all.ipk"
 			else
 				I18N_NAME="$(printf '%s' "$META" | tr ',' '\n' | grep -o "${I18N_PKG}_[0-9][^\"]*_all\.ipk" | head -n 1)"
 			fi
-		else
-			I18N_NAME="$(basename "$I18N_NAME")"
 		fi
 	fi
 
@@ -192,12 +193,25 @@ else
 		log "downloading $I18N_NAME"
 		wget -q -O "$WORKDIR/$I18N_NAME" --timeout=120 "$BASE_DIR/$I18N_NAME" || die "download failed: $I18N_NAME"
 	fi
-	wget -q -O "$WORKDIR/SHA256SUMS" --timeout=30 "$BASE_DIR/SHA256SUMS" 2>/dev/null || warn "SHA256SUMS not available, skipping checksum verification"
+	if ! wget -q -O "$WORKDIR/SHA256SUMS" --timeout=30 "$BASE_DIR/SHA256SUMS" 2>/dev/null; then
+		rm -f "$WORKDIR/SHA256SUMS"
+		warn "SHA256SUMS not available, skipping checksum verification"
+	fi
 fi
 
-if [ -f "$WORKDIR/SHA256SUMS" ]; then
+if [ -s "$WORKDIR/SHA256SUMS" ]; then
 	log "verifying SHA256SUMS"
-	(cd "$WORKDIR" && sha256sum -c SHA256SUMS) || die "checksum verification failed"
+	: > "$WORKDIR/SHA256SUMS.check"
+	for f in "$WORKDIR"/*.ipk; do
+		[ -f "$f" ] || continue
+		bn="$(basename "$f")"
+		awk -v f="$bn" '$2 == f || $2 == "*" f' "$WORKDIR/SHA256SUMS" >> "$WORKDIR/SHA256SUMS.check"
+	done
+	if [ -s "$WORKDIR/SHA256SUMS.check" ]; then
+		(cd "$WORKDIR" && sha256sum -c SHA256SUMS.check) || die "checksum verification failed"
+	else
+		warn "no matching entries in SHA256SUMS, skipping checksum verification"
+	fi
 fi
 
 # --------------------------------------------------------------------------

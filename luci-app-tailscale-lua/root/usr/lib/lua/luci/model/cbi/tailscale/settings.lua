@@ -34,7 +34,7 @@ m = Map("tailscale", translate("Tailscale"),
 -- supposed to be running; the "enabled" flag itself is handled in its own
 -- write/remove handlers and only controls auto-start links.
 function m.on_after_commit(self)
-	if ctrl.ts_enabled() and ctrl.ts_running() then
+	if ctrl.ts_running() then
 		sys.call("/etc/init.d/tailscale restart")
 	end
 end

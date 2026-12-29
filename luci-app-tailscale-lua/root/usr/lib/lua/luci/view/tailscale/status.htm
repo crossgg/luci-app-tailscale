@@ -367,7 +367,7 @@
 					polling = null;
 				} else if (tries > 45) {
 					$('ts-login-status').textContent = '<%:Timed out waiting for the login URL. Check the Logs page.%>';
-					var tail = st.login_log || '';
+					var tail = (st && st.login_log) || '';
 					if (tail) {
 						$('ts-msg').textContent = tail;
 						$('ts-msg').className = 'ts-msg err';

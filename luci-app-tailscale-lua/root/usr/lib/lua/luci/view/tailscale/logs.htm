@@ -111,8 +111,16 @@
 		if (!paused) load();
 	};
 	$('btn-clear').onclick = function() {
-		cutoff = Date.now();
-		try { window.localStorage.setItem(KEY_CUTOFF, String(cutoff)); } catch (e) {}
+		var latest = 0;
+		for (var i = current.length - 1; i >= 0; i--) {
+			var t = lineTime(current[i]);
+			if (t !== null && t > latest) latest = t;
+		}
+		cutoff = latest;
+		try {
+			if (cutoff) window.localStorage.setItem(KEY_CUTOFF, String(cutoff));
+			else window.localStorage.removeItem(KEY_CUTOFF);
+		} catch (e) {}
 		render();
 		$('ts-msg').textContent = '<%:Display cleared. Old entries stay in the system log.%>';
 		$('ts-msg').className = 'ts-msg';

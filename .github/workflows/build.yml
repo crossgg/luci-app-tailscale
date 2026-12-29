@@ -22,7 +22,10 @@ jobs:
 
       - name: Resolve version
         id: ver
-        run: python tools/ci_version.py --tag "${GITHUB_REF_NAME}" --input="${{ inputs.version }}"
+        run: |
+          TAG=""
+          [ "${GITHUB_REF_TYPE}" = "tag" ] && TAG="${GITHUB_REF_NAME}"
+          python3 tools/ci_version.py --tag="${TAG}" --input="${{ inputs.version }}" | tee -a "$GITHUB_OUTPUT"
 
   # Fast path: pure Lua/text, no SDK needed.
   python:
